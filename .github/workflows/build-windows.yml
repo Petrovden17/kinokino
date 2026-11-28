@@ -82,9 +82,9 @@ jobs:
       - name: Patch Forge Windows native compile errors
         shell: pwsh
         run: |
-          $pluginRoot = 'windows\\flutter\\ephemeral\\.plugin_symlinks\\flutter_inappwebview_forge_windows'
-          $webView = Join-Path $pluginRoot 'windows\\in_app_webview\\in_app_webview.cpp'
-          $pluginScripts = Join-Path $pluginRoot 'windows\\plugin_scripts_js\\plugin_scripts_util.h'
+          $pluginRoot = 'windows\flutter\ephemeral\.plugin_symlinks\flutter_inappwebview_forge_windows'
+          $webView = Join-Path $pluginRoot 'windows\in_app_webview\in_app_webview.cpp'
+          $pluginScripts = Join-Path $pluginRoot 'windows\plugin_scripts_js\plugin_scripts_util.h'
           foreach ($file in @($webView, $pluginScripts)) {
             if (-not (Test-Path $file)) { throw "Forge Windows source file not found: $file" }
           }
