@@ -79,6 +79,41 @@ jobs:
       - name: Get Flutter dependencies
         run: flutter pub get
 
+      - name: Patch Forge Windows native compile errors
+        shell: pwsh
+        run: |
+          $pluginRoot = 'windows\\flutter\\ephemeral\\.plugin_symlinks\\flutter_inappwebview_forge_windows'
+          $webView = Join-Path $pluginRoot 'windows\\in_app_webview\\in_app_webview.cpp'
+          $pluginScripts = Join-Path $pluginRoot 'windows\\plugin_scripts_js\\plugin_scripts_util.h'
+          foreach ($file in @($webView, $pluginScripts)) {
+            if (-not (Test-Path $file)) { throw "Forge Windows source file not found: $file" }
+          }
+
+          $source = [IO.File]::ReadAllText((Resolve-Path $webView))
+          $source = $source.Replace(
+            'for (size_t i = 0; i < initialSettings->proxyBypassRules->value().size(); ++i) {',
+            'const auto& bypassRules = initialSettings->proxyBypassRules.value();' + [Environment]::NewLine + '          for (size_t i = 0; i < bypassRules.size(); ++i) {'
+          )
+          $source = $source.Replace(
+            'proxyArguments += initialSettings->proxyBypassRules->value()[i];',
+            'proxyArguments += bypassRules[i];'
+          )
+          $source = $source.Replace(
+            'PluginScriptsUtil::DISABLE_AUTOCORRECTION_JS_PLUGIN_SCRIPT(',
+            'DISABLE_AUTOCORRECTION_JS_PLUGIN_SCRIPT('
+          )
+          if ($source.Contains('proxyBypassRules->value()') -or $source.Contains('PluginScriptsUtil::DISABLE_AUTOCORRECTION_JS_PLUGIN_SCRIPT')) {
+            throw 'Could not apply the Forge Windows C++ compatibility fixes.'
+          }
+          [IO.File]::WriteAllText((Resolve-Path $webView), $source)
+
+          $source = [IO.File]::ReadAllText((Resolve-Path $pluginScripts))
+          $old = '        true,' + [Environment]::NewLine + '        std::vector<std::string>{});'
+          $new = '        true);'
+          if (-not $source.Contains($old)) { throw 'Could not find the outdated PluginScript constructor arguments.' }
+          $source = $source.Replace($old, $new)
+          [IO.File]::WriteAllText((Resolve-Path $pluginScripts), $source)
+
       - name: Repair Windows WebView CMake target names
         shell: pwsh
         run: |
@@ -167,23 +202,11 @@ jobs:
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" KinoKino.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed with exit code $LASTEXITCODE" }
 
-      - name: Package Windows auto-update archive
-        shell: pwsh
-        run: |
-          Compress-Archive -Path 'build\windows\x64\runner\Release\*' -DestinationPath 'Output\KinoKino-Beta-Windows-x64.zip' -Force
       - name: Upload single-file installer
         uses: actions/upload-artifact@v4
         with:
           name: KinoKino-Windows-Setup
           path: Output/KinoKino-Setup.exe
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Windows auto-update archive
-        uses: actions/upload-artifact@v4
-        with:
-          name: KinoKino-Windows-Update-Archive
-          path: Output/KinoKino-Beta-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -197,4 +220,3 @@ jobs:
           generate_release_notes: true
           files: |
             Output/KinoKino-Setup.exe
-            Output/KinoKino-Beta-Windows-x64.zip
