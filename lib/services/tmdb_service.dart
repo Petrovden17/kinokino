@@ -3,7 +3,7 @@ import '../models/media_item.dart';
 
 class TmdbService {
   TmdbService() : _dio = Dio(BaseOptions(
-    baseUrl: 'https://kinokino-tmdb.get46-get47.workers.dev/3',
+    baseUrl: 'https://kinokino-tmdb.get46-get47.workers.dev',
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 20),
     queryParameters: const {'language': 'ru-RU'},
@@ -13,14 +13,14 @@ class TmdbService {
   bool get isConfigured => true;
 
   Future<List<MediaItem>> trending({int page = 1}) =>
-      _list('/trending/all/week', extra: {'page': page});
+      _list('/3/trending/all/week', extra: {'page': page});
 
   Future<List<MediaItem>> popular({String type = 'movie', int page = 1}) =>
-      _list('/$type/popular', extra: {'page': page});
+      _list('/3/$type/popular', extra: {'page': page});
 
   Future<List<MediaItem>> search(String query, {int page = 1}) async {
     if (query.trim().isEmpty) return const [];
-    return _list('/search/multi', extra: {
+    return _list('/3/search/multi', extra: {
       'query': query.trim(),
       'include_adult': false,
       'page': page,
@@ -28,7 +28,7 @@ class TmdbService {
   }
 
   Future<List<Map<String, dynamic>>> genres({String type = 'movie'}) async {
-    final response = await _dio.get('/genre/$type/list');
+    final response = await _dio.get('/3/genre/$type/list');
     final list = (response.data['genres'] as List? ?? const []);
     return list.whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e)).toList();
@@ -50,26 +50,26 @@ class TmdbService {
     if (genreId != null) params['with_genres'] = genreId;
     if (year != null) params['primary_release_year'] = year;
     if (minRating != null) params['vote_average.gte'] = minRating;
-    return _list('/discover/$type', extra: params);
+    return _list('/3/discover/$type', extra: params);
   }
 
   Future<Map<String, dynamic>> details(int id, {String type = 'movie'}) async {
-    final response = await _dio.get('/$type/$id', queryParameters: {
+    final response = await _dio.get('/3/$type/$id', queryParameters: {
       'append_to_response': 'credits,videos,similar,recommendations',
     });
     return Map<String, dynamic>.from(response.data);
   }
 
   Future<Map<String, dynamic>> externalIds(int id, {String type = 'movie'}) async {
-    final response = await _dio.get('/$type/$id/external_ids');
+    final response = await _dio.get('/3/$type/$id/external_ids');
     return Map<String, dynamic>.from(response.data);
   }
 
   Future<List<MediaItem>> recommendations(int id, {String type = 'movie'}) =>
-      _relatedList('/$type/$id/recommendations', type: type, excludeId: id);
+      _relatedList('/3/$type/$id/recommendations', type: type, excludeId: id);
 
   Future<List<MediaItem>> similar(int id, {String type = 'movie'}) =>
-      _relatedList('/$type/$id/similar', type: type, excludeId: id);
+      _relatedList('/3/$type/$id/similar', type: type, excludeId: id);
 
   Future<List<MediaItem>> _relatedList(
     String path, {required String type, required int excludeId}
@@ -98,7 +98,7 @@ class TmdbService {
   ) async {
     final id = externalId.trim();
     if (!RegExp(r'^tt[0-9]{5,12}$').hasMatch(id)) return const [];
-    final response = await _dio.get('/find/$id', queryParameters: {
+    final response = await _dio.get('/3/find/$id', queryParameters: {
       'external_source': 'imdb_id',
     });
     final payload = response.data;
@@ -118,7 +118,7 @@ class TmdbService {
   ) async {
     final value = query.trim();
     if (value.length < 2) return const [];
-    final response = await _dio.get('/search/multi', queryParameters: {
+    final response = await _dio.get('/3/search/multi', queryParameters: {
       'query': value,
       'include_adult': false,
       'page': 1,
@@ -161,14 +161,14 @@ class TmdbService {
   }
 
   Future<Map<String, dynamic>> seasonDetails(int id, int seasonNumber) async {
-    final response = await _dio.get('/tv/$id/season/$seasonNumber');
+    final response = await _dio.get('/3/tv/$id/season/$seasonNumber');
     return Map<String, dynamic>.from(response.data);
   }
 
   Future<Map<String, dynamic>> watchProviders(
     int id, {String type = 'movie', String region = 'NL'}
   ) async {
-    final response = await _dio.get('/$type/$id/watch/providers');
+    final response = await _dio.get('/3/$type/$id/watch/providers');
     final results = response.data['results'] as Map? ?? const {};
     final country = results[region] as Map? ?? const {};
     return {
