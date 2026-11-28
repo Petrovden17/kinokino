@@ -278,6 +278,32 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       if (similar.isEmpty) {
         similar = _relatedFallback(details, const ['similar']);
       }
+      // TMDB can legitimately return empty related lists for new or
+      // unreleased titles. Fall back to released titles sharing the genres,
+      // rather than leaving both carousels blank.
+      if (recommendations.isEmpty || similar.isEmpty) {
+        final genreRows = details['genres'];
+        final genreIds = genreRows is List
+            ? genreRows.whereType<Map>()
+                .map((row) => row['id'])
+                .whereType<num>()
+                .map((id) => id.toInt())
+                .toList()
+            : <int>[];
+        if (genreIds.isNotEmpty) {
+          final fallback = await _loadGenreRelated(genreIds);
+          if (recommendations.isEmpty) {
+            recommendations = fallback;
+          }
+          if (similar.isEmpty) {
+            similar = List<MediaItem>.from(fallback)
+              ..sort((a, b) {
+                final rating = b.voteAverage.compareTo(a.voteAverage);
+                return rating != 0 ? rating : b.voteCount.compareTo(a.voteCount);
+              });
+          }
+        }
+      }
     }
 
     final recommendationsById = <String, MediaItem>{
@@ -301,10 +327,35 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       _loading = false;
     });
 
-    // Query every connected catalogue independently. TMDB's list may
-    // already contain 20 items; that must not suppress Kinopoisk/Watchmode.
-    unawaited(_loadKinopoiskSimilar(details));
+    // Kinopoisk's private API is not configured in this app. Do not call
+    // kinopoisk-proxy: TMDB is the primary source for both related sections.
+    // Watchmode remains an optional, independent enrichment source.
     unawaited(_loadWatchmodeSimilar());
+  }
+
+  Future<List<MediaItem>> _loadGenreRelated(List<int> genreIds) async {
+    final unique = <int, MediaItem>{};
+    // Query a few genres independently; a single combined genre query is
+    // overly restrictive for titles with several genres.
+    for (final genreId in genreIds.take(3)) {
+      try {
+        final rows = await _tmdb.discover(
+          type: _type,
+          genreId: genreId,
+          sortBy: 'popularity.desc',
+        );
+        for (final item in rows) {
+          if (item.id != widget.item.id && item.id > 0) {
+            unique.putIfAbsent(item.id, () => item);
+          }
+        }
+      } catch (e) {
+        debugPrint('[KinoKino][TMDB] genre fallback failed for $genreId: $e');
+      }
+    }
+    final result = unique.values.toList()
+      ..sort((a, b) => b.popularity.compareTo(a.popularity));
+    return result.take(20).toList();
   }
 
   Future<MediaItem?> _mapRelatedCandidate(Map<String, dynamic> source) async {
