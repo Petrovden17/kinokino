@@ -39,7 +39,7 @@ jobs:
 
           TAGS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/" --jq '.[].ref')"
 
-          if ! printf '%s\\n' "$TAGS" | grep -Fxq "refs/tags/$KEEP_TAG"; then
+          if ! printf '%s\n' "$TAGS" | grep -Fxq "refs/tags/$KEEP_TAG"; then
             echo "Required tag $KEEP_TAG was not found. Nothing was deleted."
             exit 1
           fi
