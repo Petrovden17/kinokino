@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'app_update_service.dart';
 
 class BetaReleaseService {
   BetaReleaseService() : _dio = Dio(BaseOptions(
@@ -15,7 +16,9 @@ class BetaReleaseService {
 
   final Dio _dio;
 
-  Future<Map<String, dynamic>?> latest() async {
+  Future<Map<String, dynamic>?> latest({int? installedBuild}) async {
+    // Use the build number embedded in this APK; never offer the same build again.
+    final currentBuild = installedBuild ?? AppUpdateService.currentBuild;
     final isAndroid = Platform.isAndroid;
     final tagPattern = isAndroid ? RegExp(r'^build-(\d+)$') : RegExp(r'^beta-(\d+)$');
     final assetName = isAndroid ? 'app-release.apk' : 'KinoKino-Beta-Windows-x64.zip';
@@ -29,7 +32,7 @@ class BetaReleaseService {
       final tag = (release['tag_name'] ?? '').toString();
       final match = tagPattern.firstMatch(tag);
       final build = int.tryParse(match?.group(1) ?? '');
-      if (build == null || build <= latestBuild) continue;
+      if (build == null || build <= currentBuild || build <= latestBuild) continue;
       final assets = (release['assets'] as List? ?? const [])
           .whereType<Map>()
           .map((asset) => Map<String, dynamic>.from(asset));
