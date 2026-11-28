@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
       if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 ||
           !Number.isSafeInteger(kinopoiskId) || kinopoiskId <= 0 ||
           !["movie", "tv"].includes(mediaType) || title.length < 1 ||
-          !["imdb", "imdb_wikidata", "wikidata", "title_year", "title"].includes(matchMethod) ||
+          !["imdb", "imdb_wikidata", "wikidata", "title_year", "title", "wikidata_label_search"].includes(matchMethod) ||
           !Number.isFinite(confidence) || confidence < 0 || confidence > 100) {
         return json({ error: "Invalid mapping payload" }, 400);
       }
