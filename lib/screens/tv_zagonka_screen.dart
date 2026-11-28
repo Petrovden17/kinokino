@@ -82,6 +82,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
     _playerCheckToken++;
     setState(() {
       _sourceAttemptIndex = index;
+      _tvPlayerReady = false;
+      _tvCursorVisible = false;
       _playerWindowId = null;
       _playerWindowOpened = false;
       _pageLoaded = false;
@@ -759,8 +761,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
     if (key == LogicalKeyboardKey.arrowDown) current = current.translate(0, step);
     setState(() {
       _tvCursorPosition = Offset(
-        current.dx.clamp(12.0, size.width - 12.0),
-        current.dy.clamp(12.0, size.height - 12.0),
+        current.dx.clamp(12.0, size.width - 12.0).toDouble(),
+        current.dy.clamp(12.0, size.height - 12.0).toDouble(),
       );
       _tvCursorVisible = true;
     });
@@ -897,6 +899,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                       if (mounted && state == 'loading') {
                         setState(() {
                           _playerLoading = true;
+                          _tvPlayerReady = false;
+                          _tvCursorVisible = false;
                         });
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
