@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
       if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 ||
           !Number.isSafeInteger(kinopoiskId) || kinopoiskId <= 0 ||
           !["movie", "tv"].includes(mediaType) || title.length < 1 ||
-          !["imdb", "wikidata", "title_year", "title"].includes(matchMethod) ||
+          !["imdb", "imdb_wikidata", "wikidata", "title_year", "title"].includes(matchMethod) ||
           !Number.isFinite(confidence) || confidence < 0 || confidence > 100) {
         return json({ error: "Invalid mapping payload" }, 400);
       }
@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
       return json({ cached: true });
     }
 
-    const apiToken = Deno.env.get("KINOPOISK_API_TOKEN");
+    const apiToken = Deno.env.get("KINOPOISK_API_TOKEN") ?? Deno.env.get("KINOPOISK_API_KEY");
     if (!apiToken) return json({
       error: "Kinopoisk API token is not configured on the server.",
       code: "KINOPOISK_TOKEN_MISSING",
