@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - windows/installer-from-build-346
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
