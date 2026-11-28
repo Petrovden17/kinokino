@@ -247,7 +247,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       }
       return error.message ?? 'Сетевая ошибка';
     }
-    return error.toString().split('\\n').first;
+    return error.toString().split('\n').first;
   }
 
   Future<void> _load() async {
