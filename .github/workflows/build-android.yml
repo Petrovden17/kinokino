@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - rebuild/build-346-three-platforms
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
