@@ -5,7 +5,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   push:
@@ -127,8 +127,8 @@ jobs:
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text(encoding="utf-8")
-          permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
-          if "android.permission.INTERNET" not in content:
+          permission = '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+          if "android.permission.INTERNET" not in content or "android.permission.REQUEST_INSTALL_PACKAGES" not in content:
               content = content.replace("    <application", permission + "    <application", 1)
 
           app_start = content.find("<application")
@@ -228,7 +228,7 @@ jobs:
           PY
 
       - name: Build Android APK
-        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=KINO_TV_BUILD=false
 
       - name: Verify APK 16 KB ZIP alignment
         run: |
@@ -244,3 +244,13 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Android beta APK
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beta-${{ github.run_number }}
+          name: KinoKino Android Beta ${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: true
+          files: build/app/outputs/flutter-apk/app-release.apk
