@@ -108,10 +108,9 @@ jobs:
           [IO.File]::WriteAllText((Resolve-Path $webView), $source)
 
           $source = [IO.File]::ReadAllText((Resolve-Path $pluginScripts))
-          $old = '        true,' + [Environment]::NewLine + '        std::vector<std::string>{});'
-          $new = '        true);'
-          if (-not $source.Contains($old)) { throw 'Could not find the outdated PluginScript constructor arguments.' }
-          $source = $source.Replace($old, $new)
+          $pattern = [regex]::new('(?s)(nullptr,\\s*true),\\s*std::vector<std::string>\\{\\}\\s*\\)')
+          if ($pattern.Matches($source).Count -ne 1) { throw 'Could not find the outdated PluginScript constructor arguments.' }
+          $source = $pattern.Replace($source, '$1)', 1)
           [IO.File]::WriteAllText((Resolve-Path $pluginScripts), $source)
 
       - name: Repair Windows WebView CMake target names
