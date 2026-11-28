@@ -441,7 +441,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             icon: const Icon(Icons.close),
           ),
       ],
-    );
+    ));
 
     return CallbackShortcuts(
       bindings: {
