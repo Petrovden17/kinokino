@@ -29,6 +29,7 @@ class TvZagonkaScreen extends StatefulWidget {
 
 class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   InAppWebViewController? _bootstrapController;
+  InAppWebViewController? _playerController;
   bool _pageLoaded = false;
   bool _playerLoading = false;
   bool _playerWindowOpened = false;
@@ -751,7 +752,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   void _moveTvCursor(LogicalKeyboardKey key) {
     if (!widget.tvMode || !_tvPlayerReady || !mounted) return;
     final size = MediaQuery.of(context).size;
-    const step = 34.0;
+    const step = 17.0;
     var current = _tvCursorVisible
         ? _tvCursorPosition
         : Offset(size.width / 2, size.height / 2);
@@ -773,37 +774,51 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   }
 
   Future<void> _clickTvCursor() async {
-    if (!widget.tvMode || !_tvPlayerReady || _bootstrapController == null) return;
+    final controller = _playerController;
+    if (!widget.tvMode || !_tvPlayerReady || controller == null) return;
+    final viewSize = MediaQuery.of(context).size;
     final point = _tvCursorVisible
         ? _tvCursorPosition
-        : Offset(MediaQuery.of(context).size.width / 2,
-            MediaQuery.of(context).size.height / 2);
-    final x = point.dx.round();
-    final y = point.dy.round();
+        : Offset(viewSize.width / 2, viewSize.height / 2);
+    final x = point.dx;
+    final y = point.dy;
     final script = """
       (() => {
-        const x = $x, y = $y;
+        const x = $x * window.innerWidth / \${viewSize.width};
+        const y = $y * window.innerHeight / \${viewSize.height};
         const el = document.elementFromPoint(x, y);
         if (!el) return false;
         if (el.tagName === 'IFRAME' && el.contentWindow) {
           const r = el.getBoundingClientRect();
           el.contentWindow.postMessage({
-            channel: 'kino-tv-cursor-click', x: x - r.left, y: y - r.top
+            channel: 'kino-tv-cursor-click',
+            x: x - r.left, y: y - r.top
           }, '*');
-          el.focus();
+          try { el.focus(); } catch (_) {}
           return true;
         }
         try { el.focus({preventScroll:true}); } catch (_) {}
-        const options = {bubbles:true, cancelable:true, view:window, clientX:x, clientY:y};
+        const options = {bubbles:true, cancelable:true, composed:true,
+          view:window, clientX:x, clientY:y, button:0, buttons:1};
+        try { el.dispatchEvent(new PointerEvent('pointermove',
+          {...options, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
         el.dispatchEvent(new MouseEvent('mousemove', options));
+        try { el.dispatchEvent(new PointerEvent('pointerdown',
+          {...options, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
         el.dispatchEvent(new MouseEvent('mousedown', options));
-        el.dispatchEvent(new MouseEvent('mouseup', options));
-        el.dispatchEvent(new MouseEvent('click', options));
+        try { el.dispatchEvent(new PointerEvent('pointerup',
+          {...options, buttons:0, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+        el.dispatchEvent(new MouseEvent('mouseup', {...options, buttons:0}));
+        el.dispatchEvent(new MouseEvent('click', {...options, buttons:0, detail:1}));
+        if (el.matches('button,[role="button"],input[type="button"],input[type="submit"]')) {
+          try { el.click(); } catch (_) {}
+        }
         return true;
       })();
     """;
     try {
-      await _bootstrapController!.evaluateJavascript(source: script);
+      final result = await controller.evaluateJavascript(source: script);
+      debugPrint('[KinoKino TV] cursor click dispatched to player: $result');
     } catch (e) {
       debugPrint('[KinoKino TV] cursor click failed: $e');
     }
@@ -835,6 +850,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   @override
   void dispose() {
     _tvCursorTimer?.cancel();
+    _playerController = null;
     _tvRemoteFocusNode.dispose();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -985,6 +1001,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
                 onLoadStart: (controller, url) {
+                  _playerController = controller;
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino player] loading: $url');
                 },
@@ -1013,6 +1030,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                   return NavigationActionPolicy.ALLOW;
                 },
                 onLoadStop: (controller, url) async {
+                  _playerController = controller;
                   debugPrint('[KinoKino player] loaded: $url');
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
@@ -1025,6 +1043,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                   '[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}',
                 ),
                 onCloseWindow: (_) {
+                  _playerController = null;
                   if (mounted) setState(() {
                     _playerWindowId = null;
                     _playerWindowOpened = false;
