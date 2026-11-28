@@ -169,11 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 
   Future<void> _installBetaRelease() async {
-    if (!Platform.isWindows) {
-      setState(() => _notice = 'Установка бета-версий сейчас доступна только в Windows.');
-      return;
-    }
-    final release = _betaRelease;
+        final release = _betaRelease;
     final asset = release?['beta_asset'];
     final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
     final tag = (release?['tag_name'] ?? '').toString();
@@ -237,11 +233,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _checkForUpdates() async {
     if (_checkingUpdates) return;
-    if (!Platform.isWindows) {
-      setState(() => _notice = 'Автоматическая проверка обновлений доступна в Windows.');
-      return;
-    }
-    setState(() {
+        setState(() {
       _checkingUpdates = true;
       _notice = 'Проверяем обновления на GitHub…';
     });
