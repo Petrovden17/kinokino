@@ -37,8 +37,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 dependency_overrides:
-  # Windows desktop build stays on the build-346 compatible Forge WebView set.
-  # Use the last Windows WebView implementation before the 1.0.15 native API update.
-  # Keep all Forge components on the 2.1.79 / 1.0.16 / 1.1.23 compatible set.
+  # Default to the current published Forge bundle for Android and other targets.
+  # The Windows workflow locally pins its native implementation to 1.0.14 / interface 1.1.22.
   flutter_inappwebview_forge_windows: 1.0.16
   flutter_inappwebview_forge_platform_interface: 1.1.23
