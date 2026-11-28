@@ -161,7 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final release = await BetaReleaseService().latest();
       if (mounted) setState(() => _betaRelease = release);
     } catch (_) {
-      // Beta controls are optional and remain hidden if creator access cannot be verified.
+      // Beta releases are public; hide errors and keep settings usable if GitHub is unavailable.
     } finally {
       if (mounted) setState(() => _betaLoading = false);
     }
