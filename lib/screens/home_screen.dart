@@ -306,7 +306,7 @@ class _HomeScreenState extends State<HomeScreen> {
               type: type,
               genreId: genreId,
               sortBy: 'popularity.desc',
-              page: random.nextInt(20) + 1,
+              page: random.nextInt(500) + 1,
             ));
           }
         }
@@ -316,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
           requests.add(_tmdb.discover(
             type: type,
             sortBy: 'popularity.desc',
-            page: random.nextInt(50) + 1,
+            page: random.nextInt(500) + 1,
           ));
         }
       }
@@ -330,7 +330,12 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       // Prefer titles not already present in the user's viewing history.
-      final history = await LocalDatabase.history();
+      List<Map<String, Object?>> history = [];
+      try {
+        history = await LocalDatabase.history();
+      } catch (_) {
+        // Guests can still get a global random pick without a cloud history.
+      }
       final watched = history.map((row) =>
         '${row['media_type'] == 'tv' ? 'tv' : 'movie'}:${row['id']}').toSet();
       var candidates = unique.values
