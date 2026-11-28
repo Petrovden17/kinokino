@@ -35,12 +35,14 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
       if (!await _creator.isCreator()) {
         throw Exception('У этого аккаунта нет прав создателя.');
       }
-      final values = await Future.wait([_creator.announcements(), _creator.loadAccounts(), _creator.loadOverview()]);
+      final announcements = await _creator.announcements();
+      final accounts = await _creator.loadAccounts();
+      final overview = await _creator.loadOverview();
       if (!mounted) return;
       setState(() {
-        _announcements = values[0];
-        _accounts = values[1];
-        _overview = values[2];
+        _announcements = announcements;
+        _accounts = accounts;
+        _overview = overview;
         _accountPage = 1;
         _accountsHasMore = _accounts.length == 100;
       });
