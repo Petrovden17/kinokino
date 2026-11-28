@@ -99,7 +99,7 @@ jobs:
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text(encoding="utf-8")
-          permission = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\\n'
+          permission = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
           if "android.permission.REQUEST_INSTALL_PACKAGES" not in source:
               source = source.replace("    <application", permission + "    <application", 1)
           manifest.write_text(source, encoding="utf-8")
@@ -142,6 +142,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Prepare Android TV beta asset name
+        run: cp build/app/outputs/flutter-apk/app-tv-release.apk KinoKino-Beta-Android-TV.apk
+
       - name: Publish Android TV beta APK
         if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@v2
@@ -150,4 +153,4 @@ jobs:
           name: KinoKino Android TV Beta ${{ github.run_number }}
           prerelease: true
           generate_release_notes: true
-          files: build/app/outputs/flutter-apk/app-tv-release.apk
+          files: KinoKino-Beta-Android-TV.apk
