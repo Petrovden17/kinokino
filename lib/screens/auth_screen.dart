@@ -205,6 +205,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   autofocus: tv,
+                  style: TextStyle(fontSize: tv ? 20 : 16),
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
                   validator: (v) => v == null || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())
@@ -214,6 +215,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextFormField(
                   controller: _password,
                   obscureText: _hidePassword,
+                  style: TextStyle(fontSize: tv ? 20 : 16),
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _busy ? null : _submit(),
                   decoration: InputDecoration(
