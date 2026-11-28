@@ -81,19 +81,6 @@ class CreatorService {
   }
 
 
-  Future<void> signOutAccount(String userId) async {
-    final response = await _client.functions.invoke(
-      'creator-account-admin',
-      body: {'action': 'sign_out', 'user_id': userId},
-    );
-    if (response.status < 200 || response.status >= 300) {
-      final data = response.data is Map
-          ? Map<String, dynamic>.from(response.data as Map)
-          : <String, dynamic>{};
-      throw Exception(data['error'] ?? 'Не удалось завершить сеансы пользователя');
-    }
-  }
-
   Future<void> setAccountBanned(String userId, {required bool banned}) async {
     final response = await _client.functions.invoke(
       'creator-account-admin',
