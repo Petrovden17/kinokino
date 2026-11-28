@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/media_item.dart';
 import '../services/tmdb_service.dart';
+import '../services/trakt_service.dart';
 import '../services/kinopoisk_service.dart';
 import '../services/watchmode_service.dart';
 import '../services/internet_archive_service.dart';
@@ -20,6 +21,7 @@ class MediaDetailsScreen extends StatefulWidget {
 }
 class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   final _tmdb = TmdbService();
+  final _trakt = TraktService();
   final _kinopoisk = KinopoiskService();
   Map<String, dynamic>? _kpFilm;
   int? _kinopoiskId;
@@ -275,6 +277,13 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         failures.add('Похожие: ${_relatedErrorText(error)}');
         return <MediaItem>[];
       }),
+      _trakt.loadRelated(tmdbId: widget.item.id, mediaType: _type)
+          .then<dynamic>((value) => value)
+          .catchError((error) {
+        debugPrint('[KinoKino][Trakt] related catalogue failed: $error');
+        failures.add('Trakt: ${_relatedErrorText(error)}');
+        return (recommendations: <MediaItem>[], similar: <MediaItem>[]);
+      }),
     ]);
     final details = results[0] is Map
         ? Map<String, dynamic>.from(results[0] as Map) : null;
@@ -282,6 +291,19 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         ? List<MediaItem>.from(results[1] as List<MediaItem>) : <MediaItem>[];
     var similar = results[2] is List<MediaItem>
         ? List<MediaItem>.from(results[2] as List<MediaItem>) : <MediaItem>[];
+    final traktRelated = results.length > 3 ? results[3] : null;
+    var traktRecommendations = <MediaItem>[];
+    var traktSimilar = <MediaItem>[];
+    if (traktRelated != null) {
+      final recs = traktRelated.recommendations;
+      final sims = traktRelated.similar;
+      if (recs is List<MediaItem>) traktRecommendations = List<MediaItem>.from(recs);
+      if (sims is List<MediaItem>) traktSimilar = List<MediaItem>.from(sims);
+    }
+    // Keep TMDB artwork when both catalogues contain the same title, while
+    // allowing Trakt IDs/titles to populate the shelves if TMDB is unavailable.
+    recommendations = _mergeRelatedLists(recommendations, traktRecommendations);
+    similar = _mergeRelatedLists(similar, traktSimilar);
     // Use appended results only as a fallback; the dedicated endpoints above
     // are requested regardless of whether the details endpoint succeeds.
     if (details != null) {
@@ -363,6 +385,18 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     // kinopoisk-proxy: TMDB is the primary source for both related sections.
     // Watchmode remains an optional, independent enrichment source.
     unawaited(_loadWatchmodeSimilar());
+  }
+
+  List<MediaItem> _mergeRelatedLists(
+    List<MediaItem> primary, List<MediaItem> secondary,
+  ) {
+    final merged = <String, MediaItem>{
+      for (final item in primary)
+        if (item.id > 0) '${item.mediaType}:${item.id}': item,
+      for (final item in secondary)
+        if (item.id > 0) '${item.mediaType}:${item.id}': item,
+    };
+    return merged.values.toList();
   }
 
   Future<List<MediaItem>> _loadGenreRelated(
