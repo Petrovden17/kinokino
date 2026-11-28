@@ -812,10 +812,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
       backgroundColor: Colors.black,
       body: Focus(
         autofocus: true,
-        onKeyEvent: (node, event) {
-          if (widget.tvMode && event is KeyDownEvent) _showTvControls();
-          return KeyEventResult.ignored;
-        },
+        onKeyEvent: _handleTvRemoteKey,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: _showTvControls,
@@ -1048,6 +1045,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
               onSubtitles: _tvToggleSubtitles,
               speed: _tvSpeed,
               playing: _tvPlaying,
+              subtitlesEnabled: _tvSubtitlesEnabled,
             )),
           if (!_playerWindowOpened && (!_pageLoaded || _playerLoading))
             const Positioned.fill(
