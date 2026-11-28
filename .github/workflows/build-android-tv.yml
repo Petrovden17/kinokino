@@ -77,10 +77,24 @@ jobs:
                           <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="\${applicationId}.fileProvider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/filepaths" />
+                  </provider>
               </application>
           </manifest>
           """, encoding="utf-8")
 
+          resources = Path("android/app/src/main/res/xml")
+          resources.mkdir(parents=True, exist_ok=True)
+          (resources / "filepaths.xml").write_text(
+              '<paths><cache-path name="cache-path" path="." /></paths>\n',
+              encoding="utf-8")
           drawable = Path("android/app/src/tv/res/drawable")
           drawable.mkdir(parents=True, exist_ok=True)
           (drawable / "tv_banner.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
