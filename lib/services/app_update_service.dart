@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:open_filex/open_filex.dart';
 
 class AppUpdateInfo {
   const AppUpdateInfo({required this.tag, required this.downloadUrl, required this.notes});
@@ -14,33 +15,76 @@ class AppUpdateService {
   static const String releasesApi = 'https://api.github.com/repos/Petrovden17/kinokino/releases?per_page=30';
   final Dio _dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(minutes: 5)));
 
+  static const String appPlatform = String.fromEnvironment('APP_PLATFORM', defaultValue: '');
+  static const bool isTvBuild = bool.fromEnvironment('APP_TV', defaultValue: false);
+
+  String get _platform => appPlatform.isNotEmpty
+      ? appPlatform
+      : Platform.isWindows ? 'windows' : Platform.isAndroid
+          ? (isTvBuild ? 'android-tv' : 'android') : 'unsupported';
+
+  String get _releasePrefix => switch (_platform) {
+    'windows' => 'windows-beta-',
+    'android' => 'android-beta-',
+    'android-tv' => 'android-tv-beta-',
+    _ => '',
+  };
+
+  String get _assetName => switch (_platform) {
+    'windows' => 'KinoKino-Beta-Windows-x64.zip',
+    'android' => 'app-release.apk',
+    'android-tv' => 'app-tv-release.apk',
+    _ => '',
+  };
+
   Future<AppUpdateInfo?> checkForUpdate() async {
-    if (!Platform.isWindows) return null;
+    if (_releasePrefix.isEmpty || (!Platform.isWindows && !Platform.isAndroid)) return null;
     final response = await _dio.get(releasesApi, options: Options(headers: {'Accept': 'application/vnd.github+json'}));
     final data = response.data;
     if (data is! List) return null;
-    final releases = data.whereType<Map>().where((release) => release['draft'] != true);
     Map? latestRelease;
     var latestBuild = -1;
-    for (final release in releases) {
-      final tag = (release['tag_name'] ?? '').toString();
-      final match = RegExp(r'^beta-(\d+)$').firstMatch(tag);
-      final build = int.tryParse(match?.group(1) ?? '');
-      if (build != null && build > latestBuild) { latestBuild = build; latestRelease = release; }
+    for (final value in data) {
+      if (value is! Map || value['draft'] == true) continue;
+      final tag = (value['tag_name'] ?? '').toString();
+      if (!tag.startsWith(_releasePrefix)) continue;
+      final build = int.tryParse(tag.substring(_releasePrefix.length));
+      if (build != null && build > latestBuild) {
+        latestBuild = build;
+        latestRelease = value;
+      }
     }
     if (latestRelease == null || latestBuild <= currentBuild) return null;
     final tag = (latestRelease['tag_name'] ?? '').toString();
     final assets = latestRelease['assets'] as List? ?? const [];
     for (final asset in assets.whereType<Map>()) {
-      if (asset['name'] == 'KinoKino-Beta-Windows-x64.zip' && asset['browser_download_url'] != null) {
-        return AppUpdateInfo(tag: tag, downloadUrl: asset['browser_download_url'].toString(), notes: (latestRelease['body'] ?? '').toString());
+      if (asset['name'] == _assetName && asset['browser_download_url'] != null) {
+        return AppUpdateInfo(
+          tag: tag,
+          downloadUrl: asset['browser_download_url'].toString(),
+          notes: (latestRelease['body'] ?? '').toString(),
+        );
       }
     }
     return null;
   }
 
   Future<void> downloadAndInstall(AppUpdateInfo update) async {
-    if (!Platform.isWindows) throw UnsupportedError('Автообновление доступно только в Windows.');
+    if (Platform.isAndroid) {
+      final temp = await getTemporaryDirectory();
+      final apkPath = '${temp.path}/KinoKino-${_platform}-update.apk';
+      await _dio.download(update.downloadUrl, apkPath,
+          options: Options(headers: {'Accept': 'application/octet-stream'}));
+      final result = await OpenFilex.open(apkPath, type: 'application/vnd.android.package-archive');
+      if (result.type != ResultType.done) {
+        throw Exception(result.message.isEmpty
+            ? 'Не удалось открыть установщик Android. Разрешите установку приложений из этого источника.'
+            : result.message);
+      }
+      return;
+    }
+
+    if (!Platform.isWindows) throw UnsupportedError('Для этой платформы используется установщик Android.');
     final executable = Platform.resolvedExecutable;
     final installDir = File(executable).parent.path;
     final temp = await getTemporaryDirectory();
