@@ -250,7 +250,7 @@ jobs:
         run: cp build/app/outputs/flutter-apk/app-release.apk KinoKino-Beta-Android.apk
 
       - name: Publish Android beta APK
-        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/windows/installer-from-build-346' || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: beta-${{ github.run_number }}
