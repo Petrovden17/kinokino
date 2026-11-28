@@ -14,6 +14,7 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
   bool _checking = false;
   List<Map<String, dynamic>> _announcements = [];
   List<Map<String, dynamic>> _accounts = [];
+  Map<String, dynamic> _overview = {};
   final _accountSearch = TextEditingController();
   int _accountPage = 1;
   bool _accountsHasMore = true;
@@ -34,11 +35,12 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
       if (!await _creator.isCreator()) {
         throw Exception('У этого аккаунта нет прав создателя.');
       }
-      final values = await Future.wait([_creator.announcements(), _creator.loadAccounts()]);
+      final values = await Future.wait([_creator.announcements(), _creator.loadAccounts(), _creator.loadOverview()]);
       if (!mounted) return;
       setState(() {
         _announcements = values[0];
         _accounts = values[1];
+        _overview = values[2];
         _accountPage = 1;
         _accountsHasMore = _accounts.length == 100;
       });
@@ -94,6 +96,83 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
       if (mounted) setState(() => _error = 'Не удалось загрузить следующие аккаунты: $e');
     } finally {
       if (mounted) setState(() => _accountsLoadingMore = false);
+    }
+  }
+
+
+  String _metric(String key) => (_overview[key] ?? 0).toString();
+
+  Widget _metricTile(String label, String value, IconData icon) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(children: [
+        Icon(icon, size: 25, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        ])),
+      ]),
+    ),
+  );
+
+  String _mediaTitle(dynamic value) {
+    if (value is Map) {
+      for (final key in ['title', 'name', 'original_title', 'original_name']) {
+        final title = value[key]?.toString().trim() ?? '';
+        if (title.isNotEmpty) return title;
+      }
+    }
+    return 'Без названия';
+  }
+
+  Future<void> _openAccountDetails(Map<String, dynamic> account) async {
+    try {
+      final detail = await _creator.loadUserDetail(account['id'].toString());
+      if (!mounted) return;
+      final user = Map<String, dynamic>.from(detail['user'] as Map? ?? {});
+      final history = (detail['watch_history'] as List? ?? const []).whereType<Map>().toList();
+      final favorites = (detail['favorites'] as List? ?? const []).whereType<Map>().toList();
+      final ratings = (detail['ratings'] as List? ?? const []).whereType<Map>().toList();
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: Text((user['display_name']?.toString().isNotEmpty == true)
+          ? user['display_name'].toString() : (user['email']?.toString() ?? 'Пользователь')),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            SelectableText('ID: ${user['id'] ?? ''}'),
+            Text('Email: ${user['email'] ?? '—'}'),
+            Text('Регистрация: ${_dateLabel(user['created_at'])}'),
+            Text('Последний вход: ${_dateLabel(user['last_sign_in_at'], fallback: 'не входил')}'),
+            Text('Email: ${user['email_confirmed_at'] == null ? 'не подтверждён' : 'подтверждён'}'),
+            const Divider(height: 24),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              Chip(label: Text('Просмотры: ${history.length}')),
+              Chip(label: Text('Избранное: ${favorites.length}')),
+              Chip(label: Text('Оценки: ${ratings.length}')),
+            ]),
+            const SizedBox(height: 12),
+            const Text('Последние просмотры', style: TextStyle(fontWeight: FontWeight.bold)),
+            if (history.isEmpty) const Text('Истории просмотров пока нет.'),
+            for (final item in history.take(10))
+              ListTile(dense: true, contentPadding: EdgeInsets.zero,
+                title: Text(_mediaTitle(item['media'])),
+                subtitle: Text('${item['media_type'] ?? ''} • ${_dateLabel(item['watched_at'])}')),
+            const Divider(height: 24),
+            const Text('Избранное', style: TextStyle(fontWeight: FontWeight.bold)),
+            if (favorites.isEmpty) const Text('Пусто.'),
+            for (final item in favorites.take(8))
+              Text('• ${_mediaTitle(item['media'])}'),
+            const Divider(height: 24),
+            const Text('Оценки', style: TextStyle(fontWeight: FontWeight.bold)),
+            if (ratings.isEmpty) const Text('Оценок пока нет.'),
+            for (final item in ratings.take(8))
+              Text('• ${item['rating'] ?? '—'}/10 — ${item['media_type'] ?? ''} #${item['media_id'] ?? ''}'),
+          ],
+        ))),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
+      ));
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Не удалось открыть пользователя: $e');
     }
   }
 
