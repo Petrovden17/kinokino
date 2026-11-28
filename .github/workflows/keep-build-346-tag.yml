@@ -1,10 +1,17 @@
-name: Keep only build-346 tag
+name: Keep only the latest build tag
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
+      keep_tag:
+        description: 'Тег, который нужно оставить (например, build-346)'
+        required: true
+        default: 'build-346'
+        type: string
       confirm:
-        description: 'Введите DELETE, чтобы удалить все теги кроме build-346'
+        description: 'Введите DELETE для подтверждения удаления остальных тегов'
         required: true
         type: string
 
@@ -13,19 +20,26 @@ permissions:
 
 jobs:
   cleanup-tags:
-    if: ${{ inputs.confirm == 'DELETE' }}
+    if: >-
+      ${{ (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'build-'))
+          || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'DELETE') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Delete all tags except build-346
+      - name: Delete all tags except the published build
         env:
           GH_TOKEN: ${{ github.token }}
-          KEEP_TAG: build-346
+          KEEP_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.keep_tag }}
         run: |
           set -euo pipefail
 
+          if [[ "$KEEP_TAG" != build-* ]]; then
+            echo "Refusing to clean tags: expected a build-* tag, got $KEEP_TAG"
+            exit 1
+          fi
+
           TAGS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/" --jq '.[].ref')"
 
-          if ! printf '%s\n' "$TAGS" | grep -Fxq "refs/tags/$KEEP_TAG"; then
+          if ! printf '%s\\n' "$TAGS" | grep -Fxq "refs/tags/$KEEP_TAG"; then
             echo "Required tag $KEEP_TAG was not found. Nothing was deleted."
             exit 1
           fi
