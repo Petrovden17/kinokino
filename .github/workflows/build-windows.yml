@@ -5,7 +5,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   workflow_dispatch:
@@ -172,7 +172,7 @@ jobs:
           name: KinoKino-Windows-Setup
           path: Output/KinoKino-Setup.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - name: Upload Windows auto-update archive
         uses: actions/upload-artifact@v4
@@ -180,16 +180,5 @@ jobs:
           name: KinoKino-Windows-Update-Archive
           path: Output/KinoKino-Beta-Windows-x64.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
-      - name: Publish beta installer
-        if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.beta_release) }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: windows-beta-${{ github.run_number }}
-          name: KinoKino Windows Beta ${{ github.run_number }}
-          prerelease: true
-          generate_release_notes: true
-          files: |
-            Output/KinoKino-Setup.exe
-            Output/KinoKino-Beta-Windows-x64.zip
