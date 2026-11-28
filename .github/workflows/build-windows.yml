@@ -157,8 +157,8 @@ jobs:
           [IO.File]::WriteAllText((Resolve-Path $pluginCmake), $pluginPatched)
           # The published Forge package still has the pre-fork public header folder name.
           # Flutter's generated registrant uses the Forge package namespace.
-          $oldInclude = Join-Path $pluginRoot 'windows\\include\\flutter_inappwebview_windows'
-          $newInclude = Join-Path $pluginRoot 'windows\\include\\flutter_inappwebview_forge_windows'
+          $oldInclude = Join-Path $pluginRoot 'windows\include\flutter_inappwebview_windows'
+          $newInclude = Join-Path $pluginRoot 'windows\include\flutter_inappwebview_forge_windows'
           if (-not (Test-Path (Join-Path $oldInclude 'flutter_inappwebview_windows_plugin_c_api.h'))) {
             throw 'The Forge Windows public C API header was not found.'
           }
