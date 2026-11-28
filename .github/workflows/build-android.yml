@@ -148,12 +148,26 @@ jobs:
               additions.append('android:dataExtractionRules="@xml/data_extraction_rules"')
           if additions:
               content = content[:app_end] + " " + " ".join(additions) + content[app_end:]
+          provider = """    <provider
+              android:name="androidx.core.content.FileProvider"
+              android:authorities="\${applicationId}.fileProvider"
+              android:exported="false"
+              android:grantUriPermissions="true">
+              <meta-data
+                  android:name="android.support.FILE_PROVIDER_PATHS"
+                  android:resource="@xml/filepaths" />
+          </provider>"""
+          if "androidx.core.content.FileProvider" not in content:
+              content = content.replace("</application>", provider + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
 
           resources = Path("android/app/src/main/res/xml")
           resources.mkdir(parents=True, exist_ok=True)
           (resources / "backup_rules.xml").write_text(
               '<full-backup-content>\n    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />\n</full-backup-content>\n',
+              encoding="utf-8")
+          (resources / "filepaths.xml").write_text(
+              '<paths><cache-path name="cache-path" path="." /></paths>\n',
               encoding="utf-8")
           (resources / "data_extraction_rules.xml").write_text(
               '<data-extraction-rules>\n    <cloud-backup>\n        <include domain="sharedpref" path="FlutterSharedPreferences.xml" />\n    </cloud-backup>\n    <device-transfer>\n        <include domain="sharedpref" path="FlutterSharedPreferences.xml" />\n    </device-transfer>\n</data-extraction-rules>\n',
