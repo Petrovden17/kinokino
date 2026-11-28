@@ -352,8 +352,8 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
 
   Future<void> _mergeExternalSimilar(
     List<Map<String, dynamic>> sourceItems,
-    String sourceName, {
-  }) async {
+    String sourceName,
+  ) async {
     final tasks = sourceItems.take(15).map(_mapRelatedCandidate);
     final mapped = (await Future.wait(tasks)).whereType<MediaItem>()
         .where((item) => item.id != widget.item.id).toList();
