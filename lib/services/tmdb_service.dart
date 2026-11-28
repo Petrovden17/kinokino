@@ -51,7 +51,8 @@ class TmdbService {
     if (genreId != null) params['with_genres'] = genreId;
     if (year != null) params['primary_release_year'] = year;
     if (minRating != null) params['vote_average.gte'] = minRating;
-    return _list('/3/discover/$type', extra: params);
+    return _list('/3/discover/$type', extra: params,
+        requireRussianTitle: requireRussianTitle);
   }
 
   Future<Map<String, dynamic>> details(int id, {String type = 'movie'}) async {
@@ -206,8 +207,10 @@ class TmdbService {
   }
 
   Future<List<MediaItem>> _list(
-    String path, {Map<String, dynamic> extra = const {}}
-  ) async {
+    String path, {
+    Map<String, dynamic> extra = const {},
+    bool requireRussianTitle = true,
+  }) async {
     final response = await _dio.get(path, queryParameters: extra);
     final results = (response.data['results'] as List? ?? const []);
     return results.whereType<Map>()
