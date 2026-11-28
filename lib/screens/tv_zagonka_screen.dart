@@ -32,6 +32,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
       defaultTargetPlatform == TargetPlatform.android && widget.tvMode;
 
   InAppWebViewController? _bootstrapController;
+  InAppWebViewController? _playerController;
   bool _pageLoaded = false;
   bool _playerLoading = false;
   bool _playerWindowOpened = false;
@@ -858,6 +859,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   @override
   void dispose() {
     _tvCursorTimer?.cancel();
+    _playerController = null;
     _tvRemoteFocusNode.dispose();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1007,6 +1009,9 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                 windowId: _playerWindowId,
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
+                onWebViewCreated: (controller) {
+                  _playerController = controller;
+                },
                 onLoadStart: (controller, url) {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino player] loading: $url');
