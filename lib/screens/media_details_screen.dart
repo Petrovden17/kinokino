@@ -391,9 +391,9 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     List<MediaItem> primary, List<MediaItem> secondary,
   ) {
     final merged = <String, MediaItem>{
-      for (final item in primary)
-        if (item.id > 0) '${item.mediaType}:${item.id}': item,
       for (final item in secondary)
+        if (item.id > 0) '${item.mediaType}:${item.id}': item,
+      for (final item in primary)
         if (item.id > 0) '${item.mediaType}:${item.id}': item,
     };
     return merged.values.toList();
