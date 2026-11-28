@@ -32,6 +32,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   List<MediaItem> _similar = [];
   bool _loading = true;
   String? _error;
+  String? _relatedLoadError;
   double _rating = 0;
   String get _type => ['tv', 'animated_tv'].contains(widget.item.mediaType.toLowerCase()) ? 'tv' : 'movie';
   String get _displayTitle {
@@ -237,18 +238,30 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   }
 
   Future<void> _load() async {
-    // These are independent endpoints. A failure in the full details request
-    // must not suppress recommendations or similar titles.
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _relatedLoadError = null;
+      });
+    }
+    final failures = <String>[];
+    // Keep the three requests independent and preserve the actual error for
+    // diagnostics instead of silently turning every failure into an empty list.
     final results = await Future.wait<dynamic>([
-      _tmdb.details(widget.item.id, type: _type)
-          .then<dynamic>((value) => value)
-          .catchError((_) => null),
-      _tmdb.recommendations(widget.item.id, type: _type)
-          .then<dynamic>((value) => value)
-          .catchError((_) => <MediaItem>[]),
-      _tmdb.similar(widget.item.id, type: _type)
-          .then<dynamic>((value) => value)
-          .catchError((_) => <MediaItem>[]),
+      _tmdb.details(widget.item.id, type: _type).catchError((error) {
+        debugPrint('[KinoKino][TMDB] details failed for ${_type}/${widget.item.id}: $error');
+        return null;
+      }),
+      _tmdb.recommendations(widget.item.id, type: _type).catchError((error) {
+        debugPrint('[KinoKino][TMDB] recommendations failed for ${_type}/${widget.item.id}: $error');
+        failures.add('Рекомендации');
+        return <MediaItem>[];
+      }),
+      _tmdb.similar(widget.item.id, type: _type).catchError((error) {
+        debugPrint('[KinoKino][TMDB] similar failed for ${_type}/${widget.item.id}: $error');
+        failures.add('Похожие');
+        return <MediaItem>[];
+      }),
     ]);
     final details = results[0] is Map
         ? Map<String, dynamic>.from(results[0] as Map) : null;
@@ -284,6 +297,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       _recommendations = recommendationsById.values.toList();
       _similar = similarById.values.toList();
       _error = details == null ? 'Не удалось загрузить подробности фильма.' : null;
+      _relatedLoadError = failures.isEmpty ? null : failures.join(', ');
       _loading = false;
     });
 
@@ -433,27 +447,46 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   }
 
   Widget _relatedSection(String title, List<MediaItem> items) {
-    if (items.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
         child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
       ),
-      SizedBox(height: 250, child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => PosterCard(
-          item: items[i],
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-            MediaDetailsScreen(
-              item: items[i],
-              preferredAudioLanguage: widget.preferredAudioLanguage,
-              preferredVideoQuality: widget.preferredVideoQuality,
-            ))),
-        ),
-      )),
+      if (items.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                _relatedLoadError != null
+                    ? 'Не удалось получить данные. Проверь подключение и повтори загрузку.'
+                    : 'Пока нет результатов из подключённых каталогов.',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Повторить загрузку',
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh),
+            ),
+          ]),
+        )
+      else
+        SizedBox(height: 250, child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          scrollDirection: Axis.horizontal,
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => PosterCard(
+            item: items[i],
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+              MediaDetailsScreen(
+                item: items[i],
+                preferredAudioLanguage: widget.preferredAudioLanguage,
+                preferredVideoQuality: widget.preferredVideoQuality,
+              ))),
+          ),
+        )),
     ]);
   }
 
