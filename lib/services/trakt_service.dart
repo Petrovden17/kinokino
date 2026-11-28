@@ -95,7 +95,7 @@ class TraktService {
 
   Future<List<MediaItem>> _toMediaItems(List rows, String type, int excludeId) async {
     final unique = <int, MediaItem>{};
-    final candidates = rows.whereType<Map>().take(40).toList();
+    final candidates = rows.whereType<Map>().take(18).toList();
     final mapped = await Future.wait(candidates.map((row) async {
       final data = Map<String, dynamic>.from(row);
       final ids = data['ids'] is Map ? data['ids'] as Map : const {};
