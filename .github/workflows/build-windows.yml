@@ -57,7 +57,7 @@ jobs:
         run: flutter create --platforms=windows --project-name=kinokino .
 
       # Keep the Forge packages pinned to the matching build-346 set:
-      # core 2.1.76 + Windows 1.0.14 + platform interface 1.1.21.
+      # core 2.1.76 + Windows 1.0.14 + platform interface 1.1.22.
       - name: Get Flutter dependencies
         run: flutter pub get
 
