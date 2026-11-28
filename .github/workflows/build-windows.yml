@@ -156,6 +156,7 @@ jobs:
           if ($pluginPatched -match '(?m)^\s*DEPENDS\s+\$\{NUGET\}') { throw 'Invalid DEPENDS argument remains in WebView CMake.' }
           [IO.File]::WriteAllText((Resolve-Path $pluginCmake), $pluginPatched)
           # The published Forge package still has the pre-fork public header folder name.
+          $pluginRoot = 'windows\flutter\ephemeral\.plugin_symlinks\flutter_inappwebview_forge_windows'
           # Flutter's generated registrant uses the Forge package namespace.
           $oldInclude = Join-Path $pluginRoot 'windows\include\flutter_inappwebview_windows'
           $newInclude = Join-Path $pluginRoot 'windows\include\flutter_inappwebview_forge_windows'
