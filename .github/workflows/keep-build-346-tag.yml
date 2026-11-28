@@ -1,0 +1,40 @@
+name: Keep only build-346 tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Введите DELETE, чтобы удалить все теги кроме build-346'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup-tags:
+    if: ${{ inputs.confirm == 'DELETE' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all tags except build-346
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_TAG: build-346
+        run: |
+          set -euo pipefail
+
+          TAGS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/" --jq '.[].ref')"
+
+          if ! printf '%s\n' "$TAGS" | grep -Fxq "refs/tags/$KEEP_TAG"; then
+            echo "Required tag $KEEP_TAG was not found. Nothing was deleted."
+            exit 1
+          fi
+
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            [ "$ref" = "refs/tags/$KEEP_TAG" ] && continue
+            echo "Deleting $ref"
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/${ref#refs/}"
+          done <<< "$TAGS"
+
+          echo "Finished. Kept only $KEEP_TAG."
