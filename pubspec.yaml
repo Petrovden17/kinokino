@@ -26,7 +26,7 @@ dependencies:
   archive: ^4.0.2
   crypto: ^3.0.6
   supabase_flutter: ^2.0.0
-  flutter_inappwebview_forge: 2.1.76
+  flutter_inappwebview_forge: 2.1.79
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
   url_launcher: ^6.3.2
@@ -39,6 +39,6 @@ flutter:
 dependency_overrides:
   # Windows desktop build stays on the build-346 compatible Forge WebView set.
   # Use the last Windows WebView implementation before the 1.0.15 native API update.
-  # Keep all Forge components on the 2.1.76 / 1.0.14 / 1.1.22 compatible set.
-  flutter_inappwebview_forge_windows: 1.0.14
-  flutter_inappwebview_forge_platform_interface: 1.1.22
+  # Keep all Forge components on the 2.1.79 / 1.0.16 / 1.1.23 compatible set.
+  flutter_inappwebview_forge_windows: 1.0.16
+  flutter_inappwebview_forge_platform_interface: 1.1.23
