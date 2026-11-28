@@ -287,12 +287,10 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       _loading = false;
     });
 
-    if (_similar.length < 20) {
-      unawaited(_loadKinopoiskSimilar(details));
-    }
-    if (_recommendations.isEmpty || _similar.length < 20) {
-      unawaited(_loadWatchmodeSimilar());
-    }
+    // Query every connected catalogue independently. TMDB's list may
+    // already contain 20 items; that must not suppress Kinopoisk/Watchmode.
+    unawaited(_loadKinopoiskSimilar(details));
+    unawaited(_loadWatchmodeSimilar());
   }
 
   Future<MediaItem?> _mapRelatedCandidate(Map<String, dynamic> source) async {
