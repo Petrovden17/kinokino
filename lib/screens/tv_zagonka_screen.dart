@@ -29,7 +29,6 @@ class TvZagonkaScreen extends StatefulWidget {
 
 class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   InAppWebViewController? _bootstrapController;
-  InAppWebViewController? _playerController;
   bool _pageLoaded = false;
   bool _playerLoading = false;
   bool _playerWindowOpened = false;
@@ -780,7 +779,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   }
 
   Future<void> _clickTvCursor() async {
-    final controller = _playerController;
+    final controller = _bootstrapController;
     if (!widget.tvMode || !_tvPlayerReady || controller == null) return;
     final viewSize = MediaQuery.of(context).size;
     final point = _tvCursorVisible
@@ -856,7 +855,6 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   @override
   void dispose() {
     _tvCursorTimer?.cancel();
-    _playerController = null;
     _tvRemoteFocusNode.dispose();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1007,7 +1005,6 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
                 onLoadStart: (controller, url) {
-                  _playerController = controller;
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino player] loading: $url');
                 },
@@ -1049,7 +1046,6 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                   '[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}',
                 ),
                 onCloseWindow: (_) {
-                  _playerController = null;
                   if (mounted) setState(() {
                     _playerWindowId = null;
                     _playerWindowOpened = false;
