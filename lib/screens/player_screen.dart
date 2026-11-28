@@ -259,7 +259,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.dispose();
   }
 
-  Widget _control(IconData icon, String tooltip, VoidCallback? action, {double size = 34}) {
+  Widget _control(IconData icon, String tooltip, VoidCallback? action, {double size = 34, bool autofocus = false}) {
     return IconButton(
       tooltip: tooltip,
       onPressed: action,
@@ -325,7 +325,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final currentMs = totalMs <= 0 ? 0.0 : (_scrubMs ?? position.inMilliseconds.toDouble()).clamp(0, totalMs).toDouble();
     final wide = MediaQuery.sizeOf(context).width > 700;
 
-    Widget controlBar() => Wrap(
+    Widget controlBar() => FocusTraversalGroup(child: Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 2,
@@ -342,7 +342,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               await c?.play();
               _revealControls();
             }
-          }, size: wide ? 46 : 38),
+          }, size: wide ? 46 : 38, autofocus: widget.tvMode),
         _control(Icons.forward_10, 'Вперёд 10 секунд', () => _seek(const Duration(seconds: 10)), size: wide ? 34 : 28),
         PopupMenuButton<BoxFit>(
           tooltip: 'Размер изображения',
@@ -446,7 +446,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         onKeyEvent: _handleRemoteKey,
         child: Scaffold(
           backgroundColor: Colors.black,
-          appBar: _fullscreen ? null : AppBar(
+          appBar: (_fullscreen || widget.tvMode) ? null : AppBar(
             title: Text(_activeTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
             backgroundColor: Colors.black,
           ),
