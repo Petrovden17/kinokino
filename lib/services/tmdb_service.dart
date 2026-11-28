@@ -41,6 +41,7 @@ class TmdbService {
     int? year,
     double? minRating,
     int page = 1,
+    bool requireRussianTitle = true,
   }) async {
     final params = <String, dynamic>{
       'sort_by': sortBy,
@@ -211,7 +212,8 @@ class TmdbService {
     final results = (response.data['results'] as List? ?? const []);
     return results.whereType<Map>()
         .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e)))
-        .where((e) => e.id != 0 && e.hasRussianTitle &&
+        .where((e) => e.id != 0 &&
+            (!requireRussianTitle || e.hasRussianTitle) &&
             e.hasConfirmedRelease &&
             (e.mediaType == 'movie' || e.mediaType == 'tv'))
         .toList();
