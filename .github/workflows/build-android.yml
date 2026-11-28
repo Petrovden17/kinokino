@@ -130,7 +130,7 @@ jobs:
           permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
           if "android.permission.INTERNET" not in content:
               content = content.replace("    <application", permission + "    <application", 1)
-          install_permission = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\\n'
+          install_permission = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
           if "android.permission.REQUEST_INSTALL_PACKAGES" not in content:
               content = content.replace("    <application", install_permission + "    <application", 1)
 
