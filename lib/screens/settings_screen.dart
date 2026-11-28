@@ -5,8 +5,6 @@ import '../models/app_settings.dart';
 import '../services/settings_service.dart';
 import '../services/backup_service.dart';
 import '../services/app_update_service.dart';
-import '../services/beta_release_service.dart';
-import '../services/creator_service.dart';
 import '../services/auth_service.dart';
 import '../services/tmdb_service.dart';
 
@@ -21,12 +19,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late AppSettings _value;
   String? _notice;
   bool _checkingUpdates = false;
-  bool _isCreator = false;
   bool _betaLoading = false;
   bool _betaInstalling = false;
   bool _diagnosticsRunning = false;
   String? _diagnosticsResult;
-  Map<String, dynamic>? _betaRelease;
+  AppUpdateInfo? _betaUpdate;
   final AppUpdateService _updates = AppUpdateService();
 
   @override
@@ -152,42 +149,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadBetaAccess() async {
+    if (_betaLoading || _betaInstalling) return;
+    setState(() => _betaLoading = true);
     try {
-      final creator = await CreatorService().isCreator();
-      if (!mounted) return;
-      setState(() => _isCreator = creator);
-      if (!creator) return;
-      setState(() => _betaLoading = true);
-      final release = await BetaReleaseService().latest();
-      if (mounted) setState(() => _betaRelease = release);
-    } catch (_) {
-      // Beta controls are optional and remain hidden if creator access cannot be verified.
+      final update = await _updates.checkForUpdate(includeCurrent: true);
+      if (mounted) setState(() => _betaUpdate = update);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _notice = 'Не удалось проверить бета-сборку в GitHub Actions: $e');
+      }
     } finally {
       if (mounted) setState(() => _betaLoading = false);
     }
   }
 
-
   Future<void> _installBetaRelease() async {
-    if (!Platform.isWindows) {
-      setState(() => _notice = 'Бета-установщик доступен только для Windows.');
-      return;
-    }
-    final release = _betaRelease;
-    final asset = release?['beta_asset'];
-    final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
-    final tag = (release?['tag_name'] ?? '').toString();
-    if (url.isEmpty || tag.isEmpty) {
-      setState(() => _notice = 'Бета-сборка пока не опубликована. Нажми «Проверить» позже.');
-      return;
-    }
-    setState(() { _betaInstalling = true; _notice = 'Загружаем и устанавливаем бета-версию…'; });
+    final update = _betaUpdate;
+    if (update == null || !update.isUpdateAvailable) return;
+    setState(() {
+      _betaInstalling = true;
+      _notice = 'Загружаем бета-сборку из GitHub Actions…';
+    });
     try {
-      await _updates.downloadAndInstall(AppUpdateInfo(
-        tag: tag,
-        downloadUrl: url,
-        notes: (release?['body'] ?? '').toString(),
-      ));
+      await _updates.downloadAndInstall(update);
+      if (mounted && Platform.isAndroid) {
+        setState(() => _notice = 'APK загружен. Подтверди установку в системном окне Android.');
+      }
     } catch (e) {
       if (mounted) setState(() => _notice = 'Не удалось установить бета-версию: $e');
     } finally {
@@ -196,9 +183,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _betaSettingsSection() {
-    final release = _betaRelease;
-    final tag = (release?['tag_name'] ?? '').toString();
-    final name = (release?['name'] ?? tag).toString();
+    final update = _betaUpdate;
+    final platformLabel = Platform.isWindows
+        ? 'Windows'
+        : (AppUpdateService.appPlatform == 'android-tv' ? 'Android TV' : 'Android');
+    final status = _betaLoading
+        ? 'Проверяем успешные сборки GitHub Actions…'
+        : update == null
+            ? 'Нет доступной успешной сборки Actions для этой платформы.'
+            : update.isUpdateAvailable
+                ? 'Доступна бета-сборка $platformLabel: \${update.tag}'
+                : 'Установлена последняя бета-сборка $platformLabel: \${update.tag}';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -209,11 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text('Бета-версии', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           ]),
           const SizedBox(height: 8),
-          Text(_betaLoading
-              ? 'Проверяем тестовые сборки…'
-              : release == null
-                  ? 'Пока нет опубликованной тестовой сборки. Новая бета появится после успешной сборки Windows.'
-                  : 'Последняя сборка: $name'),
+          Text(status),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(
@@ -221,14 +212,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: const Icon(Icons.refresh),
               label: const Text('Проверить'),
             ),
-            FilledButton.icon(
-              onPressed: release == null || _betaLoading || _betaInstalling
-                  ? null : _installBetaRelease,
-              icon: _betaInstalling
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.download),
-              label: Text(_betaInstalling ? 'Устанавливаем…' : 'Установить бета-версию'),
-            ),
+            if (update?.isUpdateAvailable == true)
+              FilledButton.icon(
+                onPressed: _betaLoading || _betaInstalling ? null : _installBetaRelease,
+                icon: _betaInstalling
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.download),
+                label: Text(_betaInstalling ? 'Устанавливаем…' : 'Установить бета-версию'),
+              ),
           ]),
         ]),
       ),
@@ -298,7 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ),
       ),
-      if (_isCreator && Platform.isWindows) ...[
+      if (Platform.isWindows || Platform.isAndroid) ...[
         _betaSettingsSection(),
         const SizedBox(height: 14),
       ],
