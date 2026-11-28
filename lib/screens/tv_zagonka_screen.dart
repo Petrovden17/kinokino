@@ -299,12 +299,18 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                   return;
                 }
                 try { el.focus({preventScroll:true}); } catch (_) {}
-                const opts = {bubbles:true, cancelable:true, view:window,
-                  clientX:cursor.x, clientY:cursor.y};
+                const opts = {bubbles:true, cancelable:true, composed:true, view:window,
+                  clientX:cursor.x, clientY:cursor.y, button:0, buttons:1};
+                try { el.dispatchEvent(new PointerEvent('pointermove',
+                  {...opts, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
                 el.dispatchEvent(new MouseEvent('mousemove', opts));
+                try { el.dispatchEvent(new PointerEvent('pointerdown',
+                  {...opts, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
                 el.dispatchEvent(new MouseEvent('mousedown', opts));
-                el.dispatchEvent(new MouseEvent('mouseup', opts));
-                el.dispatchEvent(new MouseEvent('click', opts));
+                try { el.dispatchEvent(new PointerEvent('pointerup',
+                  {...opts, buttons:0, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+                el.dispatchEvent(new MouseEvent('mouseup', {...opts, buttons:0}));
+                el.dispatchEvent(new MouseEvent('click', {...opts, buttons:0, detail:1}));
               });
               window.addEventListener('message', (event) => {
                 const data = event.data;
