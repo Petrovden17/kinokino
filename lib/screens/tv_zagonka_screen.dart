@@ -783,8 +783,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   }
 
   Future<void> _clickTvCursor() async {
-    final controller = _bootstrapController;
-    if (!widget.tvMode || !_tvPlayerReady || controller == null) return;
+    final controller = _playerController;
+    if (!_isAndroidTv || !_tvPlayerReady || controller == null) return;
     final viewSize = MediaQuery.of(context).size;
     final point = _tvCursorVisible
         ? _tvCursorPosition
