@@ -47,7 +47,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
   }
 
   void _scheduleUpdateChecks() {
-    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    if (defaultTargetPlatform != TargetPlatform.windows && defaultTargetPlatform != TargetPlatform.android) return;
     _checkIfUpdateCheckDue();
     _updateTimer?.cancel();
     _updateTimer = Timer.periodic(const Duration(minutes: 1), (_) => _checkIfUpdateCheckDue());
@@ -77,7 +77,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
         builder: (dialogContext) => AlertDialog(
           title: const Text('Доступно обновление KinoKino'),
           content: SingleChildScrollView(child: Text(
-            'Найдена новая версия ${update.tag}. Приложение скачает её и перезапустится автоматически.\n\n${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}',
+            'Найдена новая версия ${update.tag}. ${defaultTargetPlatform == TargetPlatform.android ? 'APK будет загружен, затем откроется системный установщик Android. Подтверди установку на устройстве.' : 'Приложение скачает архив и перезапустится автоматически.'}\n\n${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}',
           )),
           actions: [
             TextButton(

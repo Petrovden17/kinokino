@@ -1,52 +1,213 @@
 import 'dart:io';
+import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:open_filex/open_filex.dart';
 
 class AppUpdateInfo {
-  const AppUpdateInfo({required this.tag, required this.downloadUrl, required this.notes});
+  const AppUpdateInfo({
+    required this.tag,
+    required this.downloadUrl,
+    required this.notes,
+    required this.artifactFileName,
+    required this.buildNumber,
+  });
+
   final String tag;
+  /// GitHub Actions artifact archive URL (not a GitHub Release asset).
   final String downloadUrl;
   final String notes;
+  final String artifactFileName;
+  final int buildNumber;
+  bool get isUpdateAvailable => buildNumber > AppUpdateService.currentBuild;
 }
 
 class AppUpdateService {
-  static const int currentBuild = int.fromEnvironment('APP_BUILD', defaultValue: 8);
-  static const String releasesApi = 'https://api.github.com/repos/Petrovden17/kinokino/releases?per_page=30';
-  final Dio _dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(minutes: 5)));
+  static const int currentBuild =
+      int.fromEnvironment('APP_BUILD', defaultValue: 0);
+  static const String _apiRoot =
+      'https://api.github.com/repos/Petrovden17/kinokino';
 
-  Future<AppUpdateInfo?> checkForUpdate() async {
-    if (!Platform.isWindows) return null;
-    final response = await _dio.get(releasesApi, options: Options(headers: {'Accept': 'application/vnd.github+json'}));
-    final data = response.data;
-    if (data is! List) return null;
-    final releases = data.whereType<Map>().where((release) => release['draft'] != true);
-    Map? latestRelease;
-    var latestBuild = -1;
-    for (final release in releases) {
-      final tag = (release['tag_name'] ?? '').toString();
-      final match = RegExp(r'^beta-(\d+)$').firstMatch(tag);
-      final build = int.tryParse(match?.group(1) ?? '');
-      if (build != null && build > latestBuild) { latestBuild = build; latestRelease = release; }
+  static const String appPlatform =
+      String.fromEnvironment('APP_PLATFORM', defaultValue: '');
+  static const bool isTvBuild =
+      bool.fromEnvironment('APP_TV', defaultValue: false);
+
+  final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(minutes: 5),
+    followRedirects: true,
+    headers: const {
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'KinoKino-Beta-Updater',
+    },
+  ));
+
+  String get _platform => appPlatform.isNotEmpty
+      ? appPlatform
+      : Platform.isWindows
+          ? 'windows'
+          : Platform.isAndroid
+              ? (isTvBuild ? 'android-tv' : 'android')
+              : 'unsupported';
+
+  String get _workflowFile => switch (_platform) {
+        'windows' => 'build-windows.yml',
+        'android' => 'build-android.yml',
+        'android-tv' => 'build-android-tv.yml',
+        _ => '',
+      };
+
+  String get _artifactName => switch (_platform) {
+        'windows' => 'KinoKino-Windows-Update-Archive',
+        'android' => 'KinoKino-Android-APK',
+        'android-tv' => 'KinoKino-TV-APK',
+        _ => '',
+      };
+
+  String get _artifactFileName => switch (_platform) {
+        'windows' => 'KinoKino-Beta-Windows-x64.zip',
+        'android' => 'app-release.apk',
+        'android-tv' => 'app-tv-release.apk',
+        _ => '',
+      };
+
+  Future<AppUpdateInfo?> checkForUpdate({bool includeCurrent = false}) async {
+    if ((!Platform.isWindows && !Platform.isAndroid) ||
+        _workflowFile.isEmpty ||
+        _artifactName.isEmpty) {
+      return null;
     }
-    if (latestRelease == null || latestBuild <= currentBuild) return null;
-    final tag = (latestRelease['tag_name'] ?? '').toString();
-    final assets = latestRelease['assets'] as List? ?? const [];
-    for (final asset in assets.whereType<Map>()) {
-      if (asset['name'] == 'KinoKino-Beta-Windows-x64.zip' && asset['browser_download_url'] != null) {
-        return AppUpdateInfo(tag: tag, downloadUrl: asset['browser_download_url'].toString(), notes: (latestRelease['body'] ?? '').toString());
+
+    final runsResponse = await _dio.get(
+      '$_apiRoot/actions/runs',
+      queryParameters: {'status': 'success', 'per_page': 100},
+    );
+    final runsData = runsResponse.data;
+    if (runsData is! Map) return null;
+    final runs = (runsData['workflow_runs'] as List? ?? const [])
+        .whereType<Map>()
+        .where((run) {
+          final path = (run['path'] ?? '').toString();
+          return path.endsWith('/${_workflowFile}') &&
+              run['status'] == 'completed' &&
+              run['conclusion'] == 'success' &&
+              run['run_number'] is num;
+        }).toList()
+      ..sort((a, b) =>
+          (b['run_number'] as num).compareTo(a['run_number'] as num));
+
+    // A successful run can still lack an artifact (for example, if upload
+    // failed). Skip it and look at the next successful run for this platform.
+    for (final run in runs.take(15)) {
+      final buildNumber = (run['run_number'] as num).toInt();
+      if (includeCurrent
+          ? buildNumber < currentBuild
+          : buildNumber <= currentBuild) {
+        continue;
       }
+
+      final runId = (run['id'] as num?)?.toInt();
+      if (runId == null) continue;
+      final artifactsResponse = await _dio.get(
+        '$_apiRoot/actions/runs/$runId/artifacts',
+        queryParameters: const {'per_page': 100},
+      );
+      final artifactsData = artifactsResponse.data;
+      if (artifactsData is! Map) continue;
+      final artifacts = (artifactsData['artifacts'] as List? ?? const [])
+          .whereType<Map>();
+      Map? matchingArtifact;
+      for (final artifact in artifacts) {
+        if (artifact['name'] == _artifactName &&
+            artifact['expired'] != true &&
+            artifact['archive_download_url'] != null) {
+          matchingArtifact = artifact;
+          break;
+        }
+      }
+      if (matchingArtifact == null) continue;
+
+      return AppUpdateInfo(
+        tag: 'actions-${_platform}-$buildNumber',
+        downloadUrl: matchingArtifact['archive_download_url'].toString(),
+        notes: (run['display_title'] ?? run['name'] ?? '').toString(),
+        artifactFileName: _artifactFileName,
+        buildNumber: buildNumber,
+      );
     }
     return null;
   }
 
+  Future<File> _downloadActionsArtifact(
+    AppUpdateInfo update,
+    Directory directory,
+  ) async {
+    final archivePath = '${directory.path}/actions-artifact.zip';
+    await _dio.download(
+      update.downloadUrl,
+      archivePath,
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: const {'Accept': 'application/octet-stream'},
+      ),
+    );
+
+    final artifactArchive =
+        ZipDecoder().decodeBytes(await File(archivePath).readAsBytes());
+    ArchiveFile? target;
+    for (final entry in artifactArchive.files) {
+      if (entry.isFile &&
+          entry.name.split(RegExp(r'[/\\\\]')).last ==
+              update.artifactFileName) {
+        target = entry;
+        break;
+      }
+    }
+    if (target == null) {
+      throw Exception(
+        'В Actions-артефакте нет файла ${update.artifactFileName}.',
+      );
+    }
+
+    final output = File('${directory.path}/${update.artifactFileName}');
+    await output.writeAsBytes(target.content as List<int>, flush: true);
+    return output;
+  }
+
   Future<void> downloadAndInstall(AppUpdateInfo update) async {
-    if (!Platform.isWindows) throw UnsupportedError('Автообновление доступно только в Windows.');
+    final temp = await getTemporaryDirectory();
+    final workDir = Directory(
+      '${temp.path}/kinokino-actions-${update.buildNumber}-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    await workDir.create(recursive: true);
+    final downloadedFile = await _downloadActionsArtifact(update, workDir);
+
+    if (Platform.isAndroid) {
+      if (!downloadedFile.path.toLowerCase().endsWith('.apk')) {
+        throw UnsupportedError('Actions-артефакт не является APK-файлом.');
+      }
+      final result = await OpenFilex.open(
+        downloadedFile.path,
+        type: 'application/vnd.android.package-archive',
+      );
+      if (result.type != ResultType.done) {
+        throw Exception(result.message.isEmpty
+            ? 'Не удалось открыть установщик Android. Разрешите установку приложений из этого источника.'
+            : result.message);
+      }
+      return;
+    }
+
+    if (!Platform.isWindows) {
+      throw UnsupportedError('Обновления доступны только для Windows и Android.');
+    }
+
     final executable = Platform.resolvedExecutable;
     final installDir = File(executable).parent.path;
-    final temp = await getTemporaryDirectory();
-    final zipPath = temp.path + r'\KinoKino-update.zip';
-    final scriptPath = temp.path + r'\kinokino-update.ps1';
-    await _dio.download(update.downloadUrl, zipPath, options: Options(headers: {'Accept': 'application/octet-stream'}));
+    final zipPath = downloadedFile.path;
+    final scriptPath = '${workDir.path}\\kinokino-update.ps1';
     final script = File(scriptPath);
     await script.writeAsString(r'''
 param([string]$Archive, [string]$InstallDir, [string]$Exe, [int]$ParentPid)
@@ -95,8 +256,26 @@ try {
   if (-not $installStarted -and (Test-Path -LiteralPath $Exe)) { Start-Process -FilePath $Exe -WorkingDirectory $InstallDir }
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 }
-''' );
-    await Process.start('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-Archive', zipPath, '-InstallDir', installDir, '-Exe', executable, '-ParentPid', pid.toString()], mode: ProcessStartMode.detached);
+''');
+    await Process.start(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        scriptPath,
+        '-Archive',
+        zipPath,
+        '-InstallDir',
+        installDir,
+        '-Exe',
+        executable,
+        '-ParentPid',
+        pid.toString(),
+      ],
+      mode: ProcessStartMode.detached,
+    );
     exit(0);
   }
 }

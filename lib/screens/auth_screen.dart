@@ -107,17 +107,17 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           child: SafeArea(
             child: LayoutBuilder(builder: (context, constraints) {
-              final compact = constraints.maxWidth < 900;
+              final compact = constraints.maxWidth < 1000;
               return SingleChildScrollView(
                 padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 28 : constraints.maxWidth * .07,
+                  horizontal: compact ? 36 : constraints.maxWidth * .06,
                   vertical: 24,
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight - 48),
                   child: compact
                     ? Center(child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 620),
+                        constraints: const BoxConstraints(maxWidth: 760),
                         child: _loginForm(context, tv: true),
                       ))
                     : Row(
@@ -126,17 +126,17 @@ class _AuthScreenState extends State<AuthScreen> {
                           Expanded(
                             flex: 5,
                             child: Padding(
-                              padding: const EdgeInsets.only(right: 48),
+                              padding: const EdgeInsets.only(right: 64),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: const [
                                   Icon(Icons.movie_filter_rounded, size: 76, color: Color(0xFFFFD21F)),
                                   SizedBox(height: 22),
-                                  Text('KinoKino TV', style: TextStyle(fontSize: 54, fontWeight: FontWeight.w900, color: Colors.white)),
+                                  Text('KinoKino TV', style: TextStyle(fontSize: 62, fontWeight: FontWeight.w900, color: Colors.white)),
                                   SizedBox(height: 14),
                                   Text('Фильмы и сериалы на большом экране',
-                                    style: TextStyle(fontSize: 25, color: Colors.white70)),
+                                    style: TextStyle(fontSize: 28, color: Colors.white70)),
                                   SizedBox(height: 34),
                                   Text('Управляйте приложением с помощью пульта',
                                     style: TextStyle(fontSize: 18, color: Colors.white54)),
@@ -145,9 +145,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                           Expanded(
-                            flex: 4,
+                            flex: 5,
                             child: Center(child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 620),
+                              constraints: const BoxConstraints(maxWidth: 760),
                               child: _loginForm(context, tv: true),
                             )),
                           ),
@@ -167,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return Card(
       color: const Color(0xFF171B24),
       child: Padding(
-        padding: EdgeInsets.all(tv ? 34 : 28),
+        padding: EdgeInsets.all(tv ? 42 : 28),
         child: FocusTraversalGroup(
           child: Form(
             key: _formKey,
@@ -205,6 +205,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   autofocus: tv,
+                  style: TextStyle(fontSize: tv ? 20 : 16),
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
                   validator: (v) => v == null || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())
@@ -214,6 +215,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextFormField(
                   controller: _password,
                   obscureText: _hidePassword,
+                  style: TextStyle(fontSize: tv ? 20 : 16),
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _busy ? null : _submit(),
                   decoration: InputDecoration(
@@ -236,7 +238,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: tv ? 58 : null,
+                  height: tv ? 66 : null,
                   child: FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy

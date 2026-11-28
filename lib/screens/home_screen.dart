@@ -430,7 +430,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    final tvLayout = MediaQuery.sizeOf(context).width >= 900;
+    final tvLayout = widget.tvMode || MediaQuery.sizeOf(context).width >= 900;
     return CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
         padding: EdgeInsets.fromLTRB(tvLayout ? 32 : 18, tvLayout ? 22 : 12, tvLayout ? 28 : 14, tvLayout ? 22 : 14),
@@ -578,7 +578,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [_homePage(), _catalogPage(), _searchPage(), _favoritesPage(), _profilePage()];
     const names = ['Главная', 'Каталог', 'Поиск', 'Избранное', 'Профиль'];
     const icons = [Icons.home_rounded, Icons.grid_view_rounded, Icons.search_rounded, Icons.favorite_border_rounded, Icons.person_outline_rounded];
-    final tvLayout = MediaQuery.sizeOf(context).width >= 900;
+    final tvLayout = widget.tvMode || MediaQuery.sizeOf(context).width >= 900;
     final content = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (_selectedTab == 1 || _selectedTab == 2) {
@@ -605,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 labelType: NavigationRailLabelType.all,
                 backgroundColor: const Color(0xFF111214),
                 indicatorColor: const Color(0x22FFD21F),
-                minWidth: 92,
+                minWidth: 112,
                 destinations: [for (var i = 0; i < names.length; i++) NavigationRailDestination(
                   icon: Icon(icons[i], size: 25),
                   selectedIcon: Icon(icons[i], color: const Color(0xFFFFD21F), size: 26),

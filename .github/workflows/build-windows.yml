@@ -5,7 +5,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   workflow_dispatch:
@@ -18,13 +18,13 @@ on:
   push:
     branches:
       - main
+      - android/tv-remote-polish-from-346
     paths:
       - ".github/workflows/build-windows.yml"
       - "pubspec.yaml"
       - "pubspec.lock"
       - "lib/**"
       - "!lib/screens/zagonka_screen.dart"
-      - "!.github/workflows/build-windows.yml"
       - "windows/**"
 
 jobs:
@@ -55,20 +55,6 @@ jobs:
 
       - name: Generate Windows runner
         run: flutter create --platforms=windows --project-name=kinokino .
-
-      - name: Align Forge WebView native package versions for Windows
-        shell: pwsh
-        run: |
-          $pubspec = [IO.File]::ReadAllText('pubspec.yaml')
-          $pubspec = $pubspec.Replace('flutter_inappwebview_forge: 2.1.77', 'flutter_inappwebview_forge: 2.1.79')
-          $pubspec = $pubspec.Replace('flutter_inappwebview_forge_windows: 1.0.15', 'flutter_inappwebview_forge_windows: 1.0.16')
-          $pubspec = $pubspec.Replace('flutter_inappwebview_forge_platform_interface: 1.1.22', 'flutter_inappwebview_forge_platform_interface: 1.1.23')
-          if ($pubspec -notmatch 'flutter_inappwebview_forge: 2\.1\.79' -or
-              $pubspec -notmatch 'flutter_inappwebview_forge_windows: 1\.0\.16' -or
-              $pubspec -notmatch 'flutter_inappwebview_forge_platform_interface: 1\.1\.23') {
-            throw 'Could not align Forge WebView package versions in the Windows build workspace.'
-          }
-          [IO.File]::WriteAllText((Resolve-Path 'pubspec.yaml'), $pubspec)
 
       - name: Get Flutter dependencies
         run: flutter pub get
@@ -120,7 +106,7 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Build Windows release
-        run: flutter build windows --release --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build windows --release --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=APP_PLATFORM=windows
 
       - name: Create single-file Windows installer
         shell: pwsh
@@ -171,7 +157,7 @@ jobs:
           name: KinoKino-Windows-Setup
           path: Output/KinoKino-Setup.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - name: Upload Windows auto-update archive
         uses: actions/upload-artifact@v4
@@ -179,16 +165,5 @@ jobs:
           name: KinoKino-Windows-Update-Archive
           path: Output/KinoKino-Beta-Windows-x64.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
-      - name: Publish beta installer
-        if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.beta_release) }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: beta-${{ github.run_number }}
-          name: KinoKino Beta ${{ github.run_number }}
-          prerelease: true
-          generate_release_notes: true
-          files: |
-            Output/KinoKino-Setup.exe
-            Output/KinoKino-Beta-Windows-x64.zip

@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - android/tv-remote-polish-from-346
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
@@ -130,6 +131,9 @@ jobs:
           permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
           if "android.permission.INTERNET" not in content:
               content = content.replace("    <application", permission + "    <application", 1)
+          install_permission = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+          if "android.permission.REQUEST_INSTALL_PACKAGES" not in content:
+              content = content.replace("    <application", install_permission + "    <application", 1)
 
           app_start = content.find("<application")
           app_end = content.find(">", app_start)
@@ -145,12 +149,26 @@ jobs:
               additions.append('android:dataExtractionRules="@xml/data_extraction_rules"')
           if additions:
               content = content[:app_end] + " " + " ".join(additions) + content[app_end:]
+          provider = """    <provider
+              android:name="androidx.core.content.FileProvider"
+              android:authorities="${applicationId}.fileProvider"
+              android:exported="false"
+              android:grantUriPermissions="true">
+              <meta-data
+                  android:name="android.support.FILE_PROVIDER_PATHS"
+                  android:resource="@xml/filepaths" />
+          </provider>"""
+          if "androidx.core.content.FileProvider" not in content:
+              content = content.replace("</application>", provider + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
 
           resources = Path("android/app/src/main/res/xml")
           resources.mkdir(parents=True, exist_ok=True)
           (resources / "backup_rules.xml").write_text(
               '<full-backup-content>\n    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />\n</full-backup-content>\n',
+              encoding="utf-8")
+          (resources / "filepaths.xml").write_text(
+              '<paths><cache-path name="cache-path" path="." /></paths>\n',
               encoding="utf-8")
           (resources / "data_extraction_rules.xml").write_text(
               '<data-extraction-rules>\n    <cloud-backup>\n        <include domain="sharedpref" path="FlutterSharedPreferences.xml" />\n    </cloud-backup>\n    <device-transfer>\n        <include domain="sharedpref" path="FlutterSharedPreferences.xml" />\n    </device-transfer>\n</data-extraction-rules>\n',
@@ -228,7 +246,7 @@ jobs:
           PY
 
       - name: Build Android APK
-        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=APP_PLATFORM=android
 
       - name: Verify APK 16 KB ZIP alignment
         run: |
@@ -243,4 +261,5 @@ jobs:
           name: KinoKino-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
+

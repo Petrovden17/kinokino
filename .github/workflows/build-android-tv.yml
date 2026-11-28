@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - android/tv-remote-polish-from-346
     paths:
       - ".github/workflows/build-android-tv.yml"
       - "pubspec.yaml"
@@ -66,7 +67,7 @@ jobs:
           tv = Path("android/app/src/tv")
           tv.mkdir(parents=True, exist_ok=True)
           (tv / "AndroidManifest.xml").write_text("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.INTERNET" />\n              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
               <uses-feature android:name="android.software.leanback" android:required="true" />
               <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
               <application android:label="KinoKino TV" android:banner="@drawable/tv_banner" tools:replace="android:label,android:banner">
@@ -76,10 +77,24 @@ jobs:
                           <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileProvider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/filepaths" />
+                  </provider>
               </application>
           </manifest>
           """, encoding="utf-8")
 
+          resources = Path("android/app/src/main/res/xml")
+          resources.mkdir(parents=True, exist_ok=True)
+          (resources / "filepaths.xml").write_text(
+              '<paths><cache-path name="cache-path" path="." /></paths>\n',
+              encoding="utf-8")
           drawable = Path("android/app/src/tv/res/drawable")
           drawable.mkdir(parents=True, exist_ok=True)
           (drawable / "tv_banner.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -119,7 +134,7 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Build Android TV APK
-        run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=APP_PLATFORM=android-tv
 
       - name: Upload Android TV APK
         if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
@@ -128,4 +143,5 @@ jobs:
           name: KinoKino-TV-APK
           path: build/app/outputs/flutter-apk/app-tv-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
+

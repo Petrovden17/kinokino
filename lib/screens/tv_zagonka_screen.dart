@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview_forge/flutter_inappwebview_forge.dart';
 
 import '../services/ad_filter_engine.dart';
-import '../widgets/tv_player_controls.dart';
 
 class TvZagonkaScreen extends StatefulWidget {
   const TvZagonkaScreen({
@@ -29,7 +28,11 @@ class TvZagonkaScreen extends StatefulWidget {
 }
 
 class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
+  bool get _isAndroidTv =>
+      defaultTargetPlatform == TargetPlatform.android && widget.tvMode;
+
   InAppWebViewController? _bootstrapController;
+  InAppWebViewController? _playerController;
   bool _pageLoaded = false;
   bool _playerLoading = false;
   bool _playerWindowOpened = false;
@@ -37,12 +40,12 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   bool _isFullscreen = false;
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
-  Timer? _tvControlsTimer;
-  bool _tvControlsVisible = true;
+  Timer? _tvCursorTimer;
+  Offset _tvCursorPosition = Offset.zero;
+  bool _tvCursorVisible = false;
+  final FocusNode _tvRemoteFocusNode =
+      FocusNode(debugLabel: 'KinoKino TV player remote');
   bool _tvPlayerReady = false;
-  bool _tvPlaying = true;
-  bool _tvSubtitlesEnabled = false;
-  double _tvSpeed = 1.0;
   String? _error;
   final Expando<String> _sourceUrlByController = Expando<String>('kinoSourceUrl');
 
@@ -83,6 +86,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
     _playerCheckToken++;
     setState(() {
       _sourceAttemptIndex = index;
+      _tvPlayerReady = false;
+      _tvCursorVisible = false;
       _playerWindowId = null;
       _playerWindowOpened = false;
       _pageLoaded = false;
@@ -281,6 +286,35 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
           forMainFrameOnly: false,
           source: r"""
             (() => {
+              // Relay cursor clicks into nested, including cross-origin, player frames.
+              window.addEventListener('message', (event) => {
+                const cursor = event.data;
+                if (!cursor || cursor.channel !== 'kino-tv-cursor-click') return;
+                const el = document.elementFromPoint(cursor.x, cursor.y);
+                if (!el) return;
+                if (el.tagName === 'IFRAME' && el.contentWindow) {
+                  const r = el.getBoundingClientRect();
+                  el.contentWindow.postMessage({
+                    channel: 'kino-tv-cursor-click',
+                    x: cursor.x - r.left,
+                    y: cursor.y - r.top
+                  }, '*');
+                  return;
+                }
+                try { el.focus({preventScroll:true}); } catch (_) {}
+                const opts = {bubbles:true, cancelable:true, composed:true, view:window,
+                  clientX:cursor.x, clientY:cursor.y, button:0, buttons:1};
+                try { el.dispatchEvent(new PointerEvent('pointermove',
+                  {...opts, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+                el.dispatchEvent(new MouseEvent('mousemove', opts));
+                try { el.dispatchEvent(new PointerEvent('pointerdown',
+                  {...opts, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                try { el.dispatchEvent(new PointerEvent('pointerup',
+                  {...opts, buttons:0, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+                el.dispatchEvent(new MouseEvent('mouseup', {...opts, buttons:0}));
+                el.dispatchEvent(new MouseEvent('click', {...opts, buttons:0, detail:1}));
+              });
               window.addEventListener('message', (event) => {
                 const data = event.data;
                 if (!data || data.channel !== 'kino-tv-player') return;
@@ -708,55 +742,125 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   }
 
 
-  void _showTvControls() {
-    if (!widget.tvMode || !mounted) return;
-    if (!_tvControlsVisible) setState(() => _tvControlsVisible = true);
-    _tvControlsTimer?.cancel();
-    _tvControlsTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && widget.tvMode) setState(() => _tvControlsVisible = false);
+  void _showTvCursor() {
+    if (!_isAndroidTv || !_tvPlayerReady || !mounted) return;
+    final size = MediaQuery.of(context).size;
+    if (!_tvCursorVisible) {
+      setState(() {
+        _tvCursorVisible = true;
+        _tvCursorPosition = Offset(size.width / 2, size.height / 2);
+      });
+    }
+    _tvCursorTimer?.cancel();
+    _tvCursorTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted || !_tvCursorVisible) return;
+      setState(() => _tvCursorVisible = false);
     });
   }
 
-  Future<void> _sendTvPlayerCommand(String action, {double? value}) async {
-    final controller = _bootstrapController;
-    if (controller == null) return;
-    final valuePart = value == null ? '' : ', value: $value';
-    final script = "(() => { const message = {channel:'kino-tv-player', action:'$action'$valuePart}; window.postMessage(message, '*'); document.querySelectorAll('iframe').forEach((frame) => { try { frame.contentWindow?.postMessage(message, '*'); } catch (_) {} }); })();";
-    try { await controller.evaluateJavascript(source: script); } catch (e) {
-      debugPrint('[KinoKino TV] player command failed: $e');
+  void _moveTvCursor(LogicalKeyboardKey key) {
+    if (!widget.tvMode || !_tvPlayerReady || !mounted) return;
+    final size = MediaQuery.of(context).size;
+    const step = 17.0;
+    var current = _tvCursorVisible
+        ? _tvCursorPosition
+        : Offset(size.width / 2, size.height / 2);
+    if (key == LogicalKeyboardKey.arrowLeft) current = current.translate(-step, 0);
+    if (key == LogicalKeyboardKey.arrowRight) current = current.translate(step, 0);
+    if (key == LogicalKeyboardKey.arrowUp) current = current.translate(0, -step);
+    if (key == LogicalKeyboardKey.arrowDown) current = current.translate(0, step);
+    setState(() {
+      _tvCursorPosition = Offset(
+        current.dx.clamp(12.0, size.width - 12.0).toDouble(),
+        current.dy.clamp(12.0, size.height - 12.0).toDouble(),
+      );
+      _tvCursorVisible = true;
+    });
+    _tvCursorTimer?.cancel();
+    _tvCursorTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _tvCursorVisible = false);
+    });
+  }
+
+  Future<void> _clickTvCursor() async {
+    final controller = _playerController;
+    if (!_isAndroidTv || !_tvPlayerReady || controller == null) return;
+    final viewSize = MediaQuery.of(context).size;
+    final point = _tvCursorVisible
+        ? _tvCursorPosition
+        : Offset(viewSize.width / 2, viewSize.height / 2);
+    final x = point.dx;
+    final y = point.dy;
+    final script = """
+      (() => {
+        const x = $x * window.innerWidth / \${viewSize.width};
+        const y = $y * window.innerHeight / \${viewSize.height};
+        const el = document.elementFromPoint(x, y);
+        if (!el) return false;
+        if (el.tagName === 'IFRAME' && el.contentWindow) {
+          const r = el.getBoundingClientRect();
+          el.contentWindow.postMessage({
+            channel: 'kino-tv-cursor-click',
+            x: x - r.left, y: y - r.top
+          }, '*');
+          try { el.focus(); } catch (_) {}
+          return true;
+        }
+        try { el.focus({preventScroll:true}); } catch (_) {}
+        const options = {bubbles:true, cancelable:true, composed:true,
+          view:window, clientX:x, clientY:y, button:0, buttons:1};
+        try { el.dispatchEvent(new PointerEvent('pointermove',
+          {...options, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+        el.dispatchEvent(new MouseEvent('mousemove', options));
+        try { el.dispatchEvent(new PointerEvent('pointerdown',
+          {...options, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+        el.dispatchEvent(new MouseEvent('mousedown', options));
+        try { el.dispatchEvent(new PointerEvent('pointerup',
+          {...options, buttons:0, pointerId:1, pointerType:'mouse', isPrimary:true})); } catch (_) {}
+        el.dispatchEvent(new MouseEvent('mouseup', {...options, buttons:0}));
+        el.dispatchEvent(new MouseEvent('click', {...options, buttons:0, detail:1}));
+        if (el.matches('button,[role="button"],input[type="button"],input[type="submit"]')) {
+          try { el.click(); } catch (_) {}
+        }
+        return true;
+      })();
+    """;
+    try {
+      final result = await controller.evaluateJavascript(source: script);
+      debugPrint('[KinoKino TV] cursor click dispatched to player: $result');
+    } catch (e) {
+      debugPrint('[KinoKino TV] cursor click failed: $e');
     }
+    _showTvCursor();
   }
 
-  void _tvPlayPause() {
-    _tvPlaying = !_tvPlaying;
-    setState(() {});
-    _sendTvPlayerCommand('playPause');
-    _showTvControls();
-  }
-
-  void _tvSeek(bool forward) {
-    _sendTvPlayerCommand(forward ? 'seekForward' : 'seekBack');
-    _showTvControls();
-  }
-
-  void _tvChangeSpeed() {
-    const speeds = <double>[1.0, 1.25, 1.5, 1.75, 2.0, 0.75];
-    final index = speeds.indexOf(_tvSpeed);
-    _tvSpeed = speeds[(index + 1) % speeds.length];
-    setState(() {});
-    _sendTvPlayerCommand('speed', value: _tvSpeed);
-    _showTvControls();
-  }
-
-  void _tvToggleSubtitles() {
-    _tvSubtitlesEnabled = !_tvSubtitlesEnabled;
-    _sendTvPlayerCommand('subtitles', value: _tvSubtitlesEnabled ? 1 : 0);
-    _showTvControls();
+  KeyEventResult _handleTvRemoteKey(FocusNode node, KeyEvent event) {
+    if (!widget.tvMode || event is! KeyDownEvent || !_tvPlayerReady) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      _moveTvCursor(key);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.gameButtonA ||
+        key == LogicalKeyboardKey.mediaPlayPause) {
+      _clickTvCursor();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
   void dispose() {
-    _tvControlsTimer?.cancel();
+    _tvCursorTimer?.cancel();
+    _playerController = null;
+    _tvRemoteFocusNode.dispose();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -778,14 +882,12 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
       child: Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
+        focusNode: _tvRemoteFocusNode,
         autofocus: true,
-        onKeyEvent: (node, event) {
-          if (widget.tvMode && event is KeyDownEvent) _showTvControls();
-          return KeyEventResult.ignored;
-        },
+        onKeyEvent: _handleTvRemoteKey,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onTap: _showTvControls,
+          onTap: _showTvCursor,
           child: Stack(
         fit: StackFit.expand,
         children: [
@@ -822,6 +924,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                       if (mounted && state == 'loading') {
                         setState(() {
                           _playerLoading = true;
+                          _tvPlayerReady = false;
+                          _tvCursorVisible = false;
                         });
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
@@ -835,7 +939,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                           _playerLoading = false;
                           _tvPlayerReady = true;
                         });
-                        _showTvControls();
+                        _showTvCursor();
                       }
                       return {'accepted': true};
                     },
@@ -905,6 +1009,9 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                 windowId: _playerWindowId,
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
+                onWebViewCreated: (controller) {
+                  _playerController = controller;
+                },
                 onLoadStart: (controller, url) {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino player] loading: $url');
@@ -934,6 +1041,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                   return NavigationActionPolicy.ALLOW;
                 },
                 onLoadStop: (controller, url) async {
+                  _playerController = controller;
                   debugPrint('[KinoKino player] loaded: $url');
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
@@ -1005,17 +1113,29 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                 ),
               ),
             ),
-          if (widget.tvMode && _tvPlayerReady && _tvControlsVisible)
-            Positioned.fill(child: TvPlayerControls(
-              onBack: () => Navigator.of(context).maybePop(),
-              onPlayPause: _tvPlayPause,
-              onSeekBack: () => _tvSeek(false),
-              onSeekForward: () => _tvSeek(true),
-              onSpeed: _tvChangeSpeed,
-              onSubtitles: _tvToggleSubtitles,
-              speed: _tvSpeed,
-              playing: _tvPlaying,
-            )),
+          if (_isAndroidTv && _tvPlayerReady && _tvCursorVisible)
+            Positioned(
+              left: _tvCursorPosition.dx - 18,
+              top: _tvCursorPosition.dy - 18,
+              child: IgnorePointer(
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0x22FFFFFF),
+                    border: Border.all(color: const Color(0xFFFFD21F), width: 3),
+                    boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 8)],
+                  ),
+                  child: const Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: Color(0xFFFFD21F), shape: BoxShape.circle),
+                      child: SizedBox(width: 6, height: 6),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (!_playerWindowOpened && (!_pageLoaded || _playerLoading))
             const Positioned.fill(
               child: ColoredBox(color: Colors.black),
