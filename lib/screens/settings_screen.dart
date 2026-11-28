@@ -169,25 +169,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 
   Future<void> _installBetaRelease() async {
-    if (!Platform.isWindows) {
-      setState(() => _notice = 'Установка бета-версий сейчас доступна только в Windows.');
-      return;
-    }
     final release = _betaRelease;
-    final asset = release?['beta_asset'];
-    final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
-    final tag = (release?['tag_name'] ?? '').toString();
-    if (url.isEmpty || tag.isEmpty) {
-      setState(() => _notice = 'Бета-сборка пока не опубликована. Нажми «Проверить» позже.');
+    if (release == null) {
+      setState(() => _notice = 'Для этой платформы бета-сборка пока не опубликована.');
       return;
     }
-    setState(() { _betaInstalling = true; _notice = 'Загружаем и устанавливаем бета-версию…'; });
+    setState(() { _betaInstalling = true; _notice = 'Загружаем бета-версию для этого устройства…'; });
     try {
-      await _updates.downloadAndInstall(AppUpdateInfo(
-        tag: tag,
-        downloadUrl: url,
-        notes: (release?['body'] ?? '').toString(),
-      ));
+      await BetaReleaseService().downloadAndInstall(release);
+      if (mounted && Platform.isWindows) {
+        setState(() => _notice = 'Обновление передано установщику Windows.');
+      } else if (mounted) {
+        setState(() => _notice = 'APK загружен. Подтверди установку в системном окне Android.');
+      }
     } catch (e) {
       if (mounted) setState(() => _notice = 'Не удалось установить бета-версию: $e');
     } finally {
@@ -213,7 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? 'Проверяем тестовые сборки…'
               : release == null
                   ? 'Пока нет опубликованной тестовой сборки. Новая бета появится после успешной сборки Windows.'
-                  : 'Последняя сборка: $name'),
+                  : 'Последняя сборка для этого устройства: $name'),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(
