@@ -42,21 +42,10 @@ class WatchmodeService {
       // Some Watchmode plans expose similar titles on the dedicated route.
     }
 
-    dynamic related = details?['similar_titles'] ??
-        details?['similar'] ??
-        details?['related_titles'];
-    if (related is! List || related.isEmpty) {
-      try {
-        final response = await _dio.get('/watchmode/v1/title/$watchmodeId/similar/');
-        related = response.data is Map
-            ? (response.data['similar_titles'] ??
-                response.data['results'] ??
-                response.data['titles'])
-            : response.data;
-      } catch (_) {
-        return const [];
-      }
-    }
+    // Watchmode exposes related titles in its title-details payload.
+    // The proxy intentionally does not expose a speculative /similar route.
+    final related = details?['similar_titles'] ??
+        details?['similar'] ?? details?['related_titles'];
     if (related is! List) return const [];
     final mapped = <Map<String, dynamic>>[];
     for (final row in related.take(15)) {
