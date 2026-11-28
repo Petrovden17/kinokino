@@ -177,26 +177,6 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
   }
 
 
-  Future<void> _signOutAccount(Map<String, dynamic> account) async {
-    final email = account['email']?.toString() ?? 'этого пользователя';
-    final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Завершить все сеансы?'),
-      content: Text('Пользователь $email будет выведен из KinoKino на всех устройствах.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Завершить сеансы')),
-      ],
-    ));
-    if (yes != true) return;
-    try {
-      await _creator.signOutAccount(account['id'].toString());
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Все сеансы пользователя завершены.')));
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Не удалось завершить сеансы: $e');
-    }
-  }
-
   Future<void> _toggleAccountBan(Map<String, dynamic> account) async {
     final banned = _isBanned(account);
     final email = account['email']?.toString() ?? 'Без email';
