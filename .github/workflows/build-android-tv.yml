@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - android/tv-remote-polish-from-346
     paths:
       - ".github/workflows/build-android-tv.yml"
       - "pubspec.yaml"
