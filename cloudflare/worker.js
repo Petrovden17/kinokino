@@ -20,7 +20,7 @@ export default {
     if (url.pathname.startsWith("/watchmode/v1/")) {
       if (!env.WATCHMODE_API_KEY) return json({ error: "Watchmode service is not configured" }, 503);
       const path = url.pathname.substring("/watchmode".length);
-      const allowed = path === "/v1/search/" || path === "/v1/sources/" || path === "/v1/status/" || /^\/v1\/title\/[A-Za-z0-9_-]+\/sources\/?$/.test(path);
+      const allowed = path === "/v1/search/" || path === "/v1/sources/" || path === "/v1/status/" || /^\/v1\/title\/[A-Za-z0-9_-]+\/(?:details|sources)\/?$/.test(path);
       if (!allowed) return json({ error: "Watchmode endpoint is not allowed" }, 404);
       const upstreamUrl = new URL(WATCHMODE_ORIGIN + path);
       for (const [key, value] of url.searchParams) upstreamUrl.searchParams.append(key, value);
