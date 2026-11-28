@@ -70,6 +70,25 @@ class KinopoiskService {
     }
   }
 
+  /// Search the connected Kinopoisk catalogue through the secured Supabase proxy.
+  Future<List<Map<String, dynamic>>> searchFilms(String query) async {
+    final value = query.trim();
+    if (value.length < 2) return const [];
+    final response = await _client.functions.invoke('kinopoisk-proxy', body: {
+      'action': 'search',
+      'query': value,
+    });
+    final payload = response.data;
+    final rows = payload is List
+        ? payload
+        : payload is Map
+            ? (payload['items'] ?? payload['films'] ?? payload['searchFilms'] ?? const [])
+            : const [];
+    return rows is List
+        ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
+        : const [];
+  }
+
   /// Returns actual Kinopoisk similar titles through the existing secured proxy.
   Future<List<Map<String, dynamic>>> similars(int kinopoiskId) async {
     if (kinopoiskId <= 0) return const [];
