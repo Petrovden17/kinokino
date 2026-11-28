@@ -68,7 +68,7 @@ jobs:
           tv.mkdir(parents=True, exist_ok=True)
           (tv / "AndroidManifest.xml").write_text("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
               <uses-permission android:name="android.permission.INTERNET" />
-              <uses-feature android:name="android.software.leanback" android:required="true" />
+              <uses-feature android:name="android.software.leanback" android:required="false" />
               <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
               <application android:label="KinoKino TV" android:banner="@drawable/tv_banner" tools:replace="android:label,android:banner">
                   <activity android:name=".MainActivity" android:exported="true">
@@ -121,6 +121,18 @@ jobs:
 
       - name: Build Android TV APK
         run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+
+      - name: Verify Android TV APK signature and device compatibility metadata
+        run: |
+          APK="build/app/outputs/flutter-apk/app-tv-release.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -s "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\\n' "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
+          printf '%s\\n' "$BADGING" | grep -q "native-code:.*arm64-v8a"
+          printf '%s\\n' "$BADGING" | grep -q "native-code:.*armeabi-v7a"
 
       - name: Upload Android TV APK
         if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
