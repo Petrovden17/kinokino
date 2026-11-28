@@ -6,7 +6,6 @@ import '../services/settings_service.dart';
 import '../services/backup_service.dart';
 import '../services/app_update_service.dart';
 import '../services/beta_release_service.dart';
-import '../services/creator_service.dart';
 import '../services/auth_service.dart';
 import '../services/tmdb_service.dart';
 
@@ -26,7 +25,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _apkReceived = 0;
   int _apkTotal = 0;
   String? _downloadedApkPath;
-  bool _isCreator = false;
   bool _betaLoading = false;
   bool _betaInstalling = false;
   bool _diagnosticsRunning = false;
@@ -158,10 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadBetaAccess() async {
     try {
-      final creator = await CreatorService().isCreator();
       if (!mounted) return;
-      setState(() => _isCreator = creator);
-      if (!creator) return;
       setState(() => _betaLoading = true);
       final release = await BetaReleaseService().latest();
       if (mounted) setState(() => _betaRelease = release);
@@ -172,6 +167,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+
+  Future<void> _toggleBetaUpdates(bool enabled) async {
+    if (!enabled) {
+      await _save(_value.copyWith(betaUpdatesEnabled: false));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Row(children: [
+          Icon(Icons.warning_amber_rounded, color: Colors.orange),
+          SizedBox(width: 8),
+          Expanded(child: Text('Бета-версия — нестабильная')),
+        ]),
+        content: const SingleChildScrollView(child: Text(
+          'Вы включаете доступ к тестовым версиям KinoKino. В них могут быть ошибки, сбои, потеря данных и проблемы с установкой. Некоторые функции могут работать неправильно.\n\n'
+          'Не рекомендуется скачивать и устанавливать бета-версии для повседневного использования. Устанавливайте их только если готовы тестировать приложение и сообщать об ошибках.\n\n'
+          'Продолжая, вы принимаете эти риски.',
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Понимаю, включить')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _save(_value.copyWith(betaUpdatesEnabled: true));
+    await _loadBetaAccess();
+  }
 
   Future<void> _installBetaRelease() async {
     final release = _betaRelease;
@@ -217,28 +242,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SizedBox(width: 10),
             Text('Бета-версии', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           ]),
-          const SizedBox(height: 8),
-          Text(_betaLoading
-              ? 'Проверяем тестовые сборки…'
-              : release == null
-                  ? 'Пока нет опубликованной тестовой сборки. Новая бета появится после успешной сборки для вашей платформы.'
-                  : 'Последняя сборка: $name'),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
-              onPressed: _betaLoading || _betaInstalling ? null : _loadBetaAccess,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Проверить'),
-            ),
-            FilledButton.icon(
-              onPressed: release == null || _betaLoading || _betaInstalling
-                  ? null : _installBetaRelease,
-              icon: _betaInstalling
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.download),
-              label: Text(_betaInstalling ? 'Устанавливаем…' : 'Установить бета-версию'),
-            ),
-          ]),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Получать бета-обновления'),
+            subtitle: const Text('Доступно всем пользователям. Тестовые версии могут быть нестабильны.'),
+            value: _value.betaUpdatesEnabled,
+            onChanged: _betaInstalling ? null : _toggleBetaUpdates,
+          ),
+          if (_value.betaUpdatesEnabled) ...[
+            const SizedBox(height: 6),
+            Text(_betaLoading
+                ? 'Проверяем тестовые сборки…'
+                : release == null
+                    ? 'Пока нет опубликованной тестовой сборки для вашей платформы.'
+                    : 'Последняя сборка: $name'),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(
+                onPressed: _betaLoading || _betaInstalling ? null : _loadBetaAccess,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Проверить'),
+              ),
+              FilledButton.icon(
+                onPressed: release == null || _betaLoading || _betaInstalling
+                    ? null : _installBetaRelease,
+                icon: _betaInstalling
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.download),
+                label: Text(_betaInstalling ? 'Устанавливаем…' : 'Установить бета-версию'),
+              ),
+            ]),
+          ],
         ]),
       ),
     );
@@ -411,10 +445,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ),
       ),
-      if (_isCreator) ...[
-        _betaSettingsSection(),
-        const SizedBox(height: 14),
-      ],
+      _betaSettingsSection(),
+      const SizedBox(height: 14),
       const Text('Цвет приложения', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       const SizedBox(height: 5),
       const Text('Выбери акцентный цвет для кнопок, выделений и элементов интерфейса.'),
