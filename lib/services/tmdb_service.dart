@@ -74,11 +74,30 @@ class TmdbService {
   Future<List<MediaItem>> _relatedList(
     String path, {required String type, required int excludeId}
   ) async {
-    final response = await _dio.get(path);
+    print('[KinoKino][TMDB] GET ${_dio.options.baseUrl}$path');
+    late Response<dynamic> response;
+    try {
+      response = await _dio.get(path);
+    } on DioException catch (error) {
+      print('[KinoKino][TMDB] request failed: ${error.response?.statusCode ?? 'no status'}; '
+          'url=${error.requestOptions.uri}; message=${error.message}; '
+          'body=${error.response?.data}');
+      rethrow;
+    } catch (error) {
+      print('[KinoKino][TMDB] unexpected request error for $path: $error');
+      rethrow;
+    }
     final payload = response.data;
-    if (payload is! Map) return const [];
+    if (payload is! Map) {
+      print('[KinoKino][TMDB] unexpected payload type for $path: ${payload.runtimeType}');
+      return const [];
+    }
     final rows = payload['results'];
-    if (rows is! List) return const [];
+    if (rows is! List) {
+      print('[KinoKino][TMDB] response has no results array for $path; keys=${payload.keys}');
+      return const [];
+    }
+    print('[KinoKino][TMDB] $path returned ${rows.length} raw rows');
 
     final unique = <int, MediaItem>{};
     for (final row in rows.whereType<Map>()) {
