@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - main
+      - android/tv-remote-polish-from-346
     paths:
       - ".github/workflows/build-windows.yml"
       - "pubspec.yaml"
