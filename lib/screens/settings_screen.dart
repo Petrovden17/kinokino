@@ -206,7 +206,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(_betaLoading
               ? 'Проверяем тестовые сборки…'
               : release == null
-                  ? 'Пока нет опубликованной тестовой сборки. Новая бета появится после успешной сборки Windows.'
+                  ? 'Пока нет опубликованной бета-сборки для этой платформы.'
                   : 'Последняя сборка для этого устройства: $name'),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
