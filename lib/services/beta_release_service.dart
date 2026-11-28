@@ -18,7 +18,7 @@ class BetaReleaseService {
     final response = await _dio.get('/releases', queryParameters: {'per_page': 10});
     final releases = response.data as List? ?? const [];
     for (final value in releases) {
-      if (value is! Map || value['prerelease'] != true || value['draft'] == true) {
+      if (value is! Map || value['prerelease'] != true || value['draft'] == true || !((value['tag_name'] ?? '').toString().startsWith('windows-beta-'))) {
         continue;
       }
       final release = Map<String, dynamic>.from(value);
