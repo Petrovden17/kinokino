@@ -237,6 +237,19 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     return ranked.isEmpty ? null : ranked.first.candidate;
   }
 
+  String _relatedErrorText(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      final serverMessage = data is Map ? data['error']?.toString() : null;
+      if (status != null) {
+        return 'HTTP $status${serverMessage == null || serverMessage.isEmpty ? '' : ': $serverMessage'}';
+      }
+      return error.message ?? 'Сетевая ошибка';
+    }
+    return error.toString().split('\\n').first;
+  }
+
   Future<void> _load() async {
     if (mounted) {
       setState(() {
@@ -254,12 +267,12 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       }),
       _tmdb.recommendations(widget.item.id, type: _type).catchError((error) {
         debugPrint('[KinoKino][TMDB] recommendations failed for ${_type}/${widget.item.id}: $error');
-        failures.add('Рекомендации');
+        failures.add('Рекомендации: ${_relatedErrorText(error)}');
         return <MediaItem>[];
       }),
       _tmdb.similar(widget.item.id, type: _type).catchError((error) {
         debugPrint('[KinoKino][TMDB] similar failed for ${_type}/${widget.item.id}: $error');
-        failures.add('Похожие');
+        failures.add('Похожие: ${_relatedErrorText(error)}');
         return <MediaItem>[];
       }),
     ]);
@@ -295,7 +308,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
 
       var fallback = genreIds.isEmpty
           ? <MediaItem>[]
-          : await _loadGenreRelated(genreIds);
+          : await _loadGenreRelated(genreIds, failures: failures);
 
       // Last resort: a popular released catalogue list ensures the related
       // shelves are not blank when TMDB has no per-title recommendations.
@@ -308,6 +321,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
             requireConfirmedRelease: false,
           ).timeout(const Duration(seconds: 18));
         } catch (e) {
+          failures.add('Запасной поиск: ${_relatedErrorText(e)}');
           debugPrint('[KinoKino][TMDB] popular related fallback failed: $e');
         }
       }
@@ -351,7 +365,9 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     unawaited(_loadWatchmodeSimilar());
   }
 
-  Future<List<MediaItem>> _loadGenreRelated(List<int> genreIds) async {
+  Future<List<MediaItem>> _loadGenreRelated(
+    List<int> genreIds, {required List<String> failures}
+  ) async {
     final unique = <int, MediaItem>{};
     // Query a few genres independently; a single combined genre query is
     // overly restrictive for titles with several genres.
@@ -366,6 +382,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           requireConfirmedRelease: false,
         ).timeout(const Duration(seconds: 18));
       } catch (e) {
+        failures.add('Поиск по жанру $genreId: ${_relatedErrorText(e)}');
         debugPrint('[KinoKino][TMDB] genre fallback failed for $genreId: $e');
         return <MediaItem>[];
       }
@@ -516,8 +533,8 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
             Expanded(
               child: Text(
                 _relatedLoadError != null
-                    ? 'Не удалось получить данные. Проверь подключение и повтори загрузку.'
-                    : 'Пока нет результатов из подключённых каталогов.',
+                    ? 'Ошибка каталога: $_relatedLoadError'
+                    : 'Каталог не вернул похожие записи. Нажми обновить, чтобы повторить запрос.',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
