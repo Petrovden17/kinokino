@@ -49,6 +49,10 @@ jobs:
           )
           if count != 1:
               raise SystemExit("Could not set the Android TV application ID")
+          source, min_count = re.subn(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", source, count=1)
+          source, target_count = re.subn(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 32", source, count=1)
+          if min_count != 1 or target_count != 1:
+              raise SystemExit("Could not set broad Android TV SDK compatibility")
           marker = "    buildTypes {"
           if marker not in source:
               raise SystemExit("Could not find Android buildTypes block")
@@ -75,6 +79,7 @@ jobs:
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
               </application>
