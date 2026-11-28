@@ -585,14 +585,17 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           scrollDirection: Axis.horizontal,
           itemCount: items.length,
           separatorBuilder: (_, __) => const SizedBox(width: 12),
-          itemBuilder: (_, i) => PosterCard(
-            item: items[i],
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-              MediaDetailsScreen(
-                item: items[i],
-                preferredAudioLanguage: widget.preferredAudioLanguage,
-                preferredVideoQuality: widget.preferredVideoQuality,
-              ))),
+          itemBuilder: (_, i) => SizedBox(
+            width: 145,
+            child: PosterCard(
+              item: items[i],
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                MediaDetailsScreen(
+                  item: items[i],
+                  preferredAudioLanguage: widget.preferredAudioLanguage,
+                  preferredVideoQuality: widget.preferredVideoQuality,
+                ))),
+            ),
           ),
         )),
     ]);
