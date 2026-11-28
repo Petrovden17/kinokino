@@ -280,6 +280,29 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
           forMainFrameOnly: false,
           source: r"""
             (() => {
+              // Relay cursor clicks into nested, including cross-origin, player frames.
+              window.addEventListener('message', (event) => {
+                const cursor = event.data;
+                if (!cursor || cursor.channel !== 'kino-tv-cursor-click') return;
+                const el = document.elementFromPoint(cursor.x, cursor.y);
+                if (!el) return;
+                if (el.tagName === 'IFRAME' && el.contentWindow) {
+                  const r = el.getBoundingClientRect();
+                  el.contentWindow.postMessage({
+                    channel: 'kino-tv-cursor-click',
+                    x: cursor.x - r.left,
+                    y: cursor.y - r.top
+                  }, '*');
+                  return;
+                }
+                try { el.focus({preventScroll:true}); } catch (_) {}
+                const opts = {bubbles:true, cancelable:true, view:window,
+                  clientX:cursor.x, clientY:cursor.y};
+                el.dispatchEvent(new MouseEvent('mousemove', opts));
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              });
               window.addEventListener('message', (event) => {
                 const data = event.data;
                 if (!data || data.channel !== 'kino-tv-player') return;
@@ -753,21 +776,27 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
         ? _tvCursorPosition
         : Offset(MediaQuery.of(context).size.width / 2,
             MediaQuery.of(context).size.height / 2);
-    final dpr = MediaQuery.of(context).devicePixelRatio;
-    final x = (point.dx * dpr).round();
-    final y = (point.dy * dpr).round();
+    final x = point.dx.round();
+    final y = point.dy.round();
     final script = """
       (() => {
         const x = $x, y = $y;
         const el = document.elementFromPoint(x, y);
         if (!el) return false;
+        if (el.tagName === 'IFRAME' && el.contentWindow) {
+          const r = el.getBoundingClientRect();
+          el.contentWindow.postMessage({
+            channel: 'kino-tv-cursor-click', x: x - r.left, y: y - r.top
+          }, '*');
+          el.focus();
+          return true;
+        }
         try { el.focus({preventScroll:true}); } catch (_) {}
         const options = {bubbles:true, cancelable:true, view:window, clientX:x, clientY:y};
         el.dispatchEvent(new MouseEvent('mousemove', options));
         el.dispatchEvent(new MouseEvent('mousedown', options));
         el.dispatchEvent(new MouseEvent('mouseup', options));
         el.dispatchEvent(new MouseEvent('click', options));
-        if (el.tagName === 'IFRAME') el.focus();
         return true;
       })();
     """;
@@ -831,7 +860,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
         onKeyEvent: _handleTvRemoteKey,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onTap: _showTvControls,
+          onTap: _showTvCursor,
           child: Stack(
         fit: StackFit.expand,
         children: [
