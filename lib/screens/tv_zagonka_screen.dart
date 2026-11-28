@@ -28,6 +28,9 @@ class TvZagonkaScreen extends StatefulWidget {
 }
 
 class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
+  bool get _isAndroidTv =>
+      defaultTargetPlatform == TargetPlatform.android && widget.tvMode;
+
   InAppWebViewController? _bootstrapController;
   bool _pageLoaded = false;
   bool _playerLoading = false;
@@ -739,7 +742,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
 
 
   void _showTvCursor() {
-    if (!widget.tvMode || !_tvPlayerReady || !mounted) return;
+    if (!_isAndroidTv || !_tvPlayerReady || !mounted) return;
     final size = MediaQuery.of(context).size;
     if (!_tvCursorVisible) {
       setState(() {
@@ -1105,7 +1108,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
                 ),
               ),
             ),
-          if (widget.tvMode && _tvPlayerReady && _tvCursorVisible)
+          if (_isAndroidTv && _tvPlayerReady && _tvCursorVisible)
             Positioned(
               left: _tvCursorPosition.dx - 18,
               top: _tvCursorPosition.dy - 18,
