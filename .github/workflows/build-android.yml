@@ -5,7 +5,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -261,14 +261,5 @@ jobs:
           name: KinoKino-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
-      - name: Publish Android update release
-        if: ${{ github.ref == 'refs/heads/main' }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-beta-${{ github.run_number }}
-          name: KinoKino Android ${{ github.run_number }}
-          prerelease: true
-          generate_release_notes: true
-          files: build/app/outputs/flutter-apk/app-release.apk
