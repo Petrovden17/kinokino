@@ -990,3 +990,4 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       ]),
     );
   }
+}
