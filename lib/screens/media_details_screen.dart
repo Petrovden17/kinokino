@@ -278,31 +278,48 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       if (similar.isEmpty) {
         similar = _relatedFallback(details, const ['similar']);
       }
-      // TMDB can legitimately return empty related lists for new or
-      // unreleased titles. Fall back to released titles sharing the genres,
-      // rather than leaving both carousels blank.
-      if (recommendations.isEmpty || similar.isEmpty) {
-        final genreRows = details['genres'];
-        final genreIds = genreRows is List
-            ? genreRows.whereType<Map>()
-                .map((row) => row['id'])
-                .whereType<num>()
-                .map((id) => id.toInt())
-                .toList()
-            : <int>[];
-        if (genreIds.isNotEmpty) {
-          final fallback = await _loadGenreRelated(genreIds);
-          if (recommendations.isEmpty) {
-            recommendations = fallback;
-          }
-          if (similar.isEmpty) {
-            similar = List<MediaItem>.from(fallback)
-              ..sort((a, b) {
-                final rating = b.voteAverage.compareTo(a.voteAverage);
-                return rating != 0 ? rating : b.voteCount.compareTo(a.voteCount);
-              });
-          }
+    }
+
+    // Do not make genre discovery depend on the details request succeeding:
+    // the catalogue item itself may already carry genre IDs.
+    if (recommendations.isEmpty || similar.isEmpty) {
+      final genreIds = <int>{
+        ...widget.item.genreIds,
+        if (details?['genres'] is List)
+          ...(details!['genres'] as List)
+              .whereType<Map>()
+              .map((row) => row['id'])
+              .whereType<num>()
+              .map((id) => id.toInt()),
+      }.where((id) => id > 0).toList();
+
+      var fallback = genreIds.isEmpty
+          ? <MediaItem>[]
+          : await _loadGenreRelated(genreIds);
+
+      // Last resort: a popular released catalogue list ensures the related
+      // shelves are not blank when TMDB has no per-title recommendations.
+      if (fallback.isEmpty) {
+        try {
+          fallback = await _tmdb.discover(
+            type: _type,
+            sortBy: 'popularity.desc',
+            requireRussianTitle: false,
+          ).timeout(const Duration(seconds: 18));
+        } catch (e) {
+          debugPrint('[KinoKino][TMDB] popular related fallback failed: $e');
         }
+      }
+
+      if (recommendations.isEmpty) {
+        recommendations = List<MediaItem>.from(fallback);
+      }
+      if (similar.isEmpty) {
+        similar = List<MediaItem>.from(fallback)
+          ..sort((a, b) {
+            final rating = b.voteAverage.compareTo(a.voteAverage);
+            return rating != 0 ? rating : b.voteCount.compareTo(a.voteCount);
+          });
       }
     }
 
