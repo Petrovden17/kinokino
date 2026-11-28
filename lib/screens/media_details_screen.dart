@@ -117,6 +117,22 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       debugPrint('[KinoKino] TMDB Wikidata ID lookup failed: $e');
     }
 
+    // Use the connected Kinopoisk catalogue directly when Wikidata has no
+    // mapping. This is the normal fallback for titles without external IDs.
+    try {
+      final candidates = await _kinopoisk.searchFilms(title)
+          .timeout(const Duration(seconds: 12));
+      final selected = _selectKinopoiskMatch(
+        candidates, details: details, year: year, isSeries: _type == 'tv',
+      );
+      if (selected != null) {
+        _saveKinopoiskMatch(selected, title, year, 'title', 85);
+        return selected;
+      }
+    } catch (e) {
+      debugPrint('[KinoKino] Kinopoisk title search unavailable: $e');
+    }
+
     // IMDb/Wikidata properties are incomplete for many catalogue entries.
     // As a final connected-source lookup, search Wikidata labels in Russian
     // and English and keep only candidates passing the title/year/type matcher.
