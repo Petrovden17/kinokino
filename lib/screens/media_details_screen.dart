@@ -248,7 +248,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     // Keep the three requests independent and preserve the actual error for
     // diagnostics instead of silently turning every failure into an empty list.
     final results = await Future.wait<dynamic>([
-      _tmdb.details(widget.item.id, type: _type).catchError((error) {
+      _tmdb.details(widget.item.id, type: _type).then<dynamic>((value) => value).catchError((error) {
         debugPrint('[KinoKino][TMDB] details failed for ${_type}/${widget.item.id}: $error');
         return null;
       }),
