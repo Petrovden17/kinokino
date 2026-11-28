@@ -306,6 +306,12 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
           ),
           const SizedBox(height: 18),
           if (_showExtraInfo) ...[
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _metricTile('Всего аккаунтов', _metric('total_users'), Icons.people_outline),
+            _metricTile('Новые за 7 дней', _metric('new_users_7d'), Icons.person_add_alt_1),
+            _metricTile('Активные за 30 дней', _metric('active_users_30d'), Icons.trending_up),
+          ]),
+          const SizedBox(height: 12),
           const Text('Управление аккаунтами', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           TextField(
@@ -325,6 +331,7 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
             const Padding(padding: EdgeInsets.all(16), child: Text('Аккаунты не найдены.')),
           for (final account in _visibleAccounts)
             Card(child: ListTile(
+              onTap: () => _openAccountDetails(account),
               leading: CircleAvatar(
                 child: Icon(account['is_creator'] == true
                   ? Icons.shield_outlined
