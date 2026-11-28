@@ -710,11 +710,44 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
 
   void _showTvControls() {
     if (!widget.tvMode || !mounted) return;
-    if (!_tvControlsVisible) setState(() => _tvControlsVisible = true);
     _tvControlsTimer?.cancel();
-    _tvControlsTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && widget.tvMode) setState(() => _tvControlsVisible = false);
-    });
+    if (!_tvControlsVisible) setState(() => _tvControlsVisible = true);
+  }
+
+  KeyEventResult _handleTvRemoteKey(FocusNode node, KeyEvent event) {
+    if (!widget.tvMode || event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.mediaPlayPause) {
+      _tvPlayPause();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaPlay) {
+      if (!_tvPlaying) _tvPlayPause();
+      _showTvControls();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaPause) {
+      if (_tvPlaying) _tvPlayPause();
+      _showTvControls();
+      return KeyEventResult.handled;
+    }
+    if (!_tvControlsVisible && key == LogicalKeyboardKey.arrowLeft) {
+      _tvSeek(false);
+      return KeyEventResult.handled;
+    }
+    if (!_tvControlsVisible && key == LogicalKeyboardKey.arrowRight) {
+      _tvSeek(true);
+      return KeyEventResult.handled;
+    }
+    if (!_tvControlsVisible &&
+        (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.select ||
+         key == LogicalKeyboardKey.gameButtonA)) {
+      _showTvControls();
+      return KeyEventResult.handled;
+    }
+    _showTvControls();
+    return KeyEventResult.ignored;
   }
 
   Future<void> _sendTvPlayerCommand(String action, {double? value}) async {
