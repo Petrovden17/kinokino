@@ -42,6 +42,7 @@ class TmdbService {
     double? minRating,
     int page = 1,
     bool requireRussianTitle = true,
+    bool requireConfirmedRelease = true,
   }) async {
     final params = <String, dynamic>{
       'sort_by': sortBy,
@@ -52,7 +53,8 @@ class TmdbService {
     if (year != null) params['primary_release_year'] = year;
     if (minRating != null) params['vote_average.gte'] = minRating;
     return _list('/3/discover/$type', extra: params,
-        requireRussianTitle: requireRussianTitle);
+        requireRussianTitle: requireRussianTitle,
+        requireConfirmedRelease: requireConfirmedRelease);
   }
 
   Future<Map<String, dynamic>> details(int id, {String type = 'movie'}) async {
@@ -210,14 +212,17 @@ class TmdbService {
     String path, {
     Map<String, dynamic> extra = const {},
     bool requireRussianTitle = true,
+    bool requireConfirmedRelease = true,
   }) async {
     final response = await _dio.get(path, queryParameters: extra);
     final results = (response.data['results'] as List? ?? const []);
     return results.whereType<Map>()
-        .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e)))
+        .map((row) => Map<String, dynamic>.from(row))
+        .where((row) => !_isFutureRelease(row))
+        .map(MediaItem.fromJson)
         .where((e) => e.id != 0 &&
             (!requireRussianTitle || e.hasRussianTitle) &&
-            e.hasConfirmedRelease &&
+            (!requireConfirmedRelease || e.hasConfirmedRelease) &&
             (e.mediaType == 'movie' || e.mediaType == 'tv'))
         .toList();
   }
