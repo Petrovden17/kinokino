@@ -236,14 +236,126 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _surpriseMe() async {
-    if (_items.isEmpty) {
-      await _loadTrending();
+  Future<Set<int>> _preferredGenreIds() async {
+    // Infer taste from the user's own ratings, favourites and viewing history.
+    // These tables contain TMDB IDs, so genre metadata is resolved from the
+    // public catalogue rather than relying on user-uploaded media.
+    final rows = <Map<String, Object?>>[];
+    try {
+      final result = await Future.wait([
+        LocalDatabase.ratings(),
+        LocalDatabase.favorites(),
+        LocalDatabase.history(),
+      ]);
+      rows.addAll(result[0]);
+      rows.addAll(result[1]);
+      rows.addAll(result[2]);
+    } catch (_) {
+      return <int>{};
     }
-    if (!mounted || _items.isEmpty) return;
-    final candidates = _items;
-    final item = candidates[math.Random().nextInt(candidates.length)];
-    await _open(item);
+
+    final unique = <String, Map<String, Object?>>{};
+    for (final row in rows) {
+      final id = (row['id'] as num?)?.toInt() ?? 0;
+      final type = row['media_type']?.toString() == 'tv' ? 'tv' : 'movie';
+      if (id > 0) unique['$type:$id'] = row;
+    }
+    final keys = unique.keys.take(12).toList();
+    final counts = <int, int>{};
+    final details = await Future.wait(keys.map((key) async {
+      final parts = key.split(':');
+      final id = int.tryParse(parts.last);
+      if (id == null) return <int>[];
+      try {
+        final data = await _tmdb.details(id, type: parts.first);
+        final genres = data['genres'] as List? ?? const [];
+        return genres.whereType<Map>()
+            .map((g) => (g['id'] as num?)?.toInt() ?? 0)
+            .where((id) => id > 0).toList();
+      } catch (_) {
+        return <int>[];
+      }
+    }));
+    for (final genreList in details) {
+      for (final id in genreList) {
+        counts[id] = (counts[id] ?? 0) + 1;
+      }
+    }
+    final ranked = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return ranked.take(3).map((e) => e.key).toSet();
+  }
+
+  Future<void> _surpriseMe() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final random = math.Random();
+      final preferredGenres = await _preferredGenreIds();
+      final requests = <Future<List<MediaItem>>>[];
+
+      if (preferredGenres.isNotEmpty) {
+        // Search both movies and TV, across random catalogue pages, for each
+        // of the user's strongest genres. This is not limited to loaded cards.
+        for (final genreId in preferredGenres) {
+          for (final type in const ['movie', 'tv']) {
+            requests.add(_tmdb.discover(
+              type: type,
+              genreId: genreId,
+              sortBy: 'popularity.desc',
+              page: random.nextInt(20) + 1,
+            ));
+          }
+        }
+      } else {
+        // New users/no library: sample the global movie and TV catalogue.
+        for (final type in const ['movie', 'tv']) {
+          requests.add(_tmdb.discover(
+            type: type,
+            sortBy: 'popularity.desc',
+            page: random.nextInt(50) + 1,
+          ));
+        }
+      }
+
+      final groups = await Future.wait(requests);
+      final unique = <String, MediaItem>{};
+      for (final group in groups) {
+        for (final candidate in group) {
+          unique['${candidate.mediaType}:${candidate.id}'] = candidate;
+        }
+      }
+
+      // Prefer titles not already present in the user's viewing history.
+      final history = await LocalDatabase.history();
+      final watched = history.map((row) =>
+        '${row['media_type'] == 'tv' ? 'tv' : 'movie'}:${row['id']}').toSet();
+      var candidates = unique.values
+          .where((item) => !watched.contains('${item.mediaType}:${item.id}'))
+          .toList();
+      if (candidates.isEmpty) candidates = unique.values.toList();
+
+      if (!mounted) return;
+      if (candidates.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось подобрать фильм. Попробуйте ещё раз.')),
+        );
+        return;
+      }
+      final item = candidates[random.nextInt(candidates.length)];
+      await _open(item);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось загрузить подборку. Проверьте интернет и повторите попытку.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _open(MediaItem item) async {
