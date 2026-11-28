@@ -12,7 +12,7 @@ class AppUpdateInfo {
 
 class AppUpdateService {
   static const int currentBuild = int.fromEnvironment('APP_BUILD', defaultValue: 8);
-  static const String releasesApi = 'https://api.github.com/repos/Petrovden17/kinokino/releases?per_page=30';
+  static const String releasesApi = 'https://api.github.com/repos/Petrovden17/kinokino/releases?per_page=100';
   final Dio _dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(minutes: 5)));
 
   static const String appPlatform = String.fromEnvironment('APP_PLATFORM', defaultValue: '');
