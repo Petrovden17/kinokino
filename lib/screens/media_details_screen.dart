@@ -305,6 +305,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
             type: _type,
             sortBy: 'popularity.desc',
             requireRussianTitle: false,
+            requireConfirmedRelease: false,
           ).timeout(const Duration(seconds: 18));
         } catch (e) {
           debugPrint('[KinoKino][TMDB] popular related fallback failed: $e');
@@ -362,6 +363,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           sortBy: 'popularity.desc',
           // Related-title fallbacks may legitimately have no Russian translation.
           requireRussianTitle: false,
+          requireConfirmedRelease: false,
         ).timeout(const Duration(seconds: 18));
       } catch (e) {
         debugPrint('[KinoKino][TMDB] genre fallback failed for $genreId: $e');
