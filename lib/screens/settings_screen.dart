@@ -169,7 +169,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 
   Future<void> _installBetaRelease() async {
-        final release = _betaRelease;
+    if (!Platform.isWindows) {
+      setState(() => _notice = 'Бета-установщик доступен только для Windows.');
+      return;
+    }
+    final release = _betaRelease;
     final asset = release?['beta_asset'];
     final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
     final tag = (release?['tag_name'] ?? '').toString();
@@ -251,7 +255,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (dialogContext) => AlertDialog(
           title: const Text('Доступно обновление KinoKino'),
           content: SingleChildScrollView(
-            child: Text('Найдена версия ${update.tag}. Приложение скачает архив и перезапустится автоматически.\n\n${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}'),
+            child: Text('Найдена версия ${update.tag}. ${Platform.isAndroid ? 'APK будет загружен, затем откроется системный установщик Android. Подтверди установку на устройстве.' : 'Приложение скачает архив и перезапустится автоматически.'}\n\n${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}'),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Позже')),
@@ -294,7 +298,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ),
       ),
-      if (_isCreator) ...[
+      if (_isCreator && Platform.isWindows) ...[
         _betaSettingsSection(),
         const SizedBox(height: 14),
       ],
