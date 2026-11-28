@@ -11,6 +11,7 @@ class TvPlayerControls extends StatelessWidget {
     required this.onSubtitles,
     required this.speed,
     required this.playing,
+    required this.subtitlesEnabled,
   });
 
   final VoidCallback onBack;
@@ -21,6 +22,7 @@ class TvPlayerControls extends StatelessWidget {
   final VoidCallback onSubtitles;
   final double speed;
   final bool playing;
+  final bool subtitlesEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +99,7 @@ class TvPlayerControls extends StatelessWidget {
                       control(label: '+10 сек', icon: Icons.forward_10_rounded, action: onSeekForward),
                       control(label: 'Скорость · ${speed.toStringAsFixed(2)}×', icon: Icons.speed_rounded, action: onSpeed),
                       control(
-                        label: 'Субтитры · ${playing ? 'Вкл.' : 'Выкл.'}',
+                        label: 'Субтитры · ${subtitlesEnabled ? 'Вкл.' : 'Выкл.'}',
                         icon: Icons.subtitles_rounded,
                         action: onSubtitles,
                       ),
