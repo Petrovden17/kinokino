@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 class WatchmodeService {
   WatchmodeService()
       : _dio = Dio(BaseOptions(
-          baseUrl: 'https://kinokino-tmdb.get46-get47.workers.dev/watchmode/v1',
+          baseUrl: 'https://kinokino-tmdb.get46-get47.workers.dev',
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 20),
         ));
@@ -16,7 +16,7 @@ class WatchmodeService {
     required String mediaType,
   }) async {
     final field = mediaType == 'tv' ? 'tmdb_tv_id' : 'tmdb_movie_id';
-    final search = await _dio.get('/search/', queryParameters: {
+    final search = await _dio.get('/watchmode/v1/search/', queryParameters: {
       'search_field': field,
       'search_value': tmdbId,
     });
@@ -34,7 +34,7 @@ class WatchmodeService {
 
     Map<String, dynamic>? details;
     try {
-      final response = await _dio.get('/title/$watchmodeId/details/');
+      final response = await _dio.get('/watchmode/v1/title/$watchmodeId/details/');
       if (response.data is Map) {
         details = Map<String, dynamic>.from(response.data);
       }
@@ -47,7 +47,7 @@ class WatchmodeService {
         details?['related_titles'];
     if (related is! List || related.isEmpty) {
       try {
-        final response = await _dio.get('/title/$watchmodeId/similar/');
+        final response = await _dio.get('/watchmode/v1/title/$watchmodeId/similar/');
         related = response.data is Map
             ? (response.data['similar_titles'] ??
                 response.data['results'] ??
@@ -67,7 +67,7 @@ class WatchmodeService {
       final relatedId = int.tryParse(row.toString());
       if (relatedId == null || relatedId <= 0) continue;
       try {
-        final response = await _dio.get('/title/$relatedId/details/');
+        final response = await _dio.get('/watchmode/v1/title/$relatedId/details/');
         if (response.data is Map) {
           mapped.add(Map<String, dynamic>.from(response.data));
         }
