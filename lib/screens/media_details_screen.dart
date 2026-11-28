@@ -441,24 +441,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
-  Future<void> _loadKinopoiskSimilar(Map<String, dynamic>? details) async {
-    try {
-      final match = await _findKinopoiskMatch(details)
-          .timeout(const Duration(seconds: 15));
-      final rawId = match?['filmId'] ?? match?['kinopoiskId'] ??
-          match?['kinopoisk_id'] ?? match?['id'];
-      final kinopoiskId = rawId is num
-          ? rawId.toInt()
-          : int.tryParse('$rawId') ?? 0;
-      if (kinopoiskId <= 0) return;
-      final sourceItems = await _kinopoisk.similars(kinopoiskId)
-          .timeout(const Duration(seconds: 15));
-      await _mergeExternalSimilar(sourceItems, 'Kinopoisk');
-    } catch (e) {
-      debugPrint('[KinoKino] Kinopoisk related titles unavailable: $e');
-    }
-  }
-
   Future<void> _loadWatchmodeSimilar() async {
     try {
       final sourceItems = await WatchmodeService().similarTitles(
