@@ -343,3 +343,23 @@ jobs:
           prerelease: true
           generate_release_notes: true
           files: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Remove previous automated build releases
+        if: ${{ success() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_TAG: build-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 1000 --json databaseId,tagName |
+            jq -r --arg current "$CURRENT_TAG" '
+              .[]
+              | select(.tagName | startswith("build-"))
+              | select(.tagName != $current)
+              | .databaseId
+            ' |
+            while IFS= read -r release_id; do
+              [ -n "$release_id" ] || continue
+              echo "Deleting previous automated release ID: $release_id"
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${release_id}"
+            done
