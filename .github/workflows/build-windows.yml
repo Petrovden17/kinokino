@@ -170,7 +170,7 @@ jobs:
           retention-days: 30
 
       - name: Publish beta installer
-        if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.beta_release) }}
+        if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/windows/installer-from-build-346' || (github.event_name == 'workflow_dispatch' && inputs.beta_release) }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: beta-${{ github.run_number }}
