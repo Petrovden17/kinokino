@@ -578,7 +578,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [_homePage(), _catalogPage(), _searchPage(), _favoritesPage(), _profilePage()];
     const names = ['Главная', 'Каталог', 'Поиск', 'Избранное', 'Профиль'];
     const icons = [Icons.home_rounded, Icons.grid_view_rounded, Icons.search_rounded, Icons.favorite_border_rounded, Icons.person_outline_rounded];
-    final tvLayout = MediaQuery.sizeOf(context).width >= 900;
+    final tvLayout = widget.tvMode || MediaQuery.sizeOf(context).width >= 900;
     final content = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (_selectedTab == 1 || _selectedTab == 2) {
