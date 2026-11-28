@@ -355,22 +355,11 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   Future<void> _mergeExternalSimilar(
     List<Map<String, dynamic>> sourceItems,
     String sourceName, {
-    bool useAsRecommendations = false,
   }) async {
     final tasks = sourceItems.take(15).map(_mapRelatedCandidate);
     final mapped = (await Future.wait(tasks)).whereType<MediaItem>()
         .where((item) => item.id != widget.item.id).toList();
     if (!mounted || mapped.isEmpty) return;
-
-    if (useAsRecommendations && _recommendations.isEmpty) {
-      final merged = <String, MediaItem>{
-        for (final item in mapped)
-          '${item.mediaType}:${item.id}': item,
-      };
-      setState(() => _recommendations = merged.values.take(20).toList());
-      debugPrint('[KinoKino] Filled recommendations from $sourceName: ${mapped.length}');
-      return;
-    }
 
     final merged = <String, MediaItem>{
       for (final item in _similar)
@@ -411,7 +400,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       await _mergeExternalSimilar(
         sourceItems,
         'Watchmode',
-        useAsRecommendations: _recommendations.isEmpty,
       );
     } catch (e) {
       debugPrint('[KinoKino] Watchmode related titles unavailable: $e');
