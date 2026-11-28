@@ -57,7 +57,17 @@ jobs:
         run: flutter create --platforms=windows --project-name=kinokino .
 
       # Keep the Forge packages pinned to the matching build-346 set:
-      # core 2.1.76 + Windows 1.0.14 + platform interface 1.1.22.
+      # Mobile uses the current Forge bundle. Pin the older Windows native implementation below.
+      - name: Pin Windows WebView native package to the compatible implementation
+        shell: pwsh
+        run: |
+          $path = 'pubspec.yaml'
+          $source = [IO.File]::ReadAllText($path)
+          $source = $source.Replace('flutter_inappwebview_forge_windows: 1.0.16', 'flutter_inappwebview_forge_windows: 1.0.14')
+          $source = $source.Replace('flutter_inappwebview_forge_platform_interface: 1.1.23', 'flutter_inappwebview_forge_platform_interface: 1.1.22')
+          if (-not $source.Contains('flutter_inappwebview_forge_windows: 1.0.14') -or -not $source.Contains('flutter_inappwebview_forge_platform_interface: 1.1.22')) { throw 'Could not pin compatible Windows WebView packages.' }
+          [IO.File]::WriteAllText($path, $source)
+
       - name: Get Flutter dependencies
         run: flutter pub get
 
