@@ -80,7 +80,7 @@ class TvPlayerControls extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(22, 38, 22, 20),
                 child: FocusTraversalGroup(
-                  policy: OrderedTraversalPolicy(),
+                  policy: ReadingOrderTraversalPolicy(),
                   child: Wrap(
                     alignment: WrapAlignment.spaceEvenly,
                     crossAxisAlignment: WrapCrossAlignment.center,
