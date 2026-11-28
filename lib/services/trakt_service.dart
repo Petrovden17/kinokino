@@ -40,8 +40,9 @@ class TraktService {
       return (recommendations: const <MediaItem>[], similar: const <MediaItem>[]);
     }
     final popularPath = type == 'show' ? '/shows/popular' : '/movies/popular';
+    final relatedPath = type == 'show' ? '/shows/$traktId/related' : '/movies/$traktId/related';
     final responses = await Future.wait([
-      _dio.get('/$type/$traktId/related', queryParameters: {'extended': 'full', 'limit': 30}),
+      _dio.get(relatedPath, queryParameters: {'extended': 'full', 'limit': 30}),
       _dio.get(popularPath, queryParameters: {'extended': 'full', 'limit': 100}),
     ]);
     final relatedRows = responses[0].data is List ? responses[0].data as List : const [];
