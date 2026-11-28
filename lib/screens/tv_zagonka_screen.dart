@@ -38,6 +38,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
   Timer? _tvControlsTimer;
+  final FocusNode _tvRemoteFocusNode =
+      FocusNode(debugLabel: 'KinoKino TV player remote');
   bool _tvControlsVisible = true;
   bool _tvPlayerReady = false;
   bool _tvPlaying = true;
@@ -711,11 +713,22 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   void _showTvControls() {
     if (!widget.tvMode || !mounted) return;
     _tvControlsTimer?.cancel();
-    if (!_tvControlsVisible) setState(() => _tvControlsVisible = true);
+    if (!_tvControlsVisible) {
+      setState(() => _tvControlsVisible = true);
+    }
+    // Hide the overlay after four seconds without remote activity.
+    _tvControlsTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted || !_tvControlsVisible) return;
+      setState(() => _tvControlsVisible = false);
+      // Return focus to the player so left/right can seek when controls hide.
+      _tvRemoteFocusNode.requestFocus();
+    });
   }
 
   KeyEventResult _handleTvRemoteKey(FocusNode node, KeyEvent event) {
-    if (!widget.tvMode || event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!widget.tvMode || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
 
     if (key == LogicalKeyboardKey.mediaPlayPause) {
@@ -732,6 +745,8 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
       _showTvControls();
       return KeyEventResult.handled;
     }
+
+    // With controls hidden, left/right are direct seek shortcuts.
     if (!_tvControlsVisible && key == LogicalKeyboardKey.arrowLeft) {
       _tvSeek(false);
       return KeyEventResult.handled;
@@ -740,13 +755,17 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
       _tvSeek(true);
       return KeyEventResult.handled;
     }
-    if (!_tvControlsVisible &&
-        (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.select ||
+
+    // Any other remote activity reveals controls. When visible, let Flutter
+    // handle directional focus traversal and OK/button activation.
+    final wasHidden = !_tvControlsVisible;
+    _showTvControls();
+    if (wasHidden &&
+        (key == LogicalKeyboardKey.enter ||
+         key == LogicalKeyboardKey.select ||
          key == LogicalKeyboardKey.gameButtonA)) {
-      _showTvControls();
       return KeyEventResult.handled;
     }
-    _showTvControls();
     return KeyEventResult.ignored;
   }
 
@@ -790,6 +809,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
   @override
   void dispose() {
     _tvControlsTimer?.cancel();
+    _tvRemoteFocusNode.dispose();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -811,6 +831,7 @@ class _TvZagonkaScreenState extends State<TvZagonkaScreen> {
       child: Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
+        focusNode: _tvRemoteFocusNode,
         autofocus: true,
         onKeyEvent: _handleTvRemoteKey,
         child: GestureDetector(
