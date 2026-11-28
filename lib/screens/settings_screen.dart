@@ -192,8 +192,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : update == null
             ? 'Нет доступной успешной сборки Actions для этой платформы.'
             : update.isUpdateAvailable
-                ? 'Доступна бета-сборка $platformLabel: \${update.tag}'
-                : 'Установлена последняя бета-сборка $platformLabel: \${update.tag}';
+                ? 'Доступна бета-сборка $platformLabel: ${update.tag}'
+                : 'Установлена последняя бета-сборка $platformLabel: ${update.tag}';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
