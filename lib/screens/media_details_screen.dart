@@ -337,20 +337,23 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     final unique = <int, MediaItem>{};
     // Query a few genres independently; a single combined genre query is
     // overly restrictive for titles with several genres.
-    for (final genreId in genreIds.take(3)) {
+    final requests = genreIds.take(3).map((genreId) async {
       try {
-        final rows = await _tmdb.discover(
+        return await _tmdb.discover(
           type: _type,
           genreId: genreId,
           sortBy: 'popularity.desc',
-        );
-        for (final item in rows) {
-          if (item.id != widget.item.id && item.id > 0) {
-            unique.putIfAbsent(item.id, () => item);
-          }
-        }
+        ).timeout(const Duration(seconds: 18));
       } catch (e) {
         debugPrint('[KinoKino][TMDB] genre fallback failed for $genreId: $e');
+        return <MediaItem>[];
+      }
+    });
+    for (final rows in await Future.wait(requests)) {
+      for (final item in rows) {
+        if (item.id != widget.item.id && item.id > 0) {
+          unique.putIfAbsent(item.id, () => item);
+        }
       }
     }
     final result = unique.values.toList()
