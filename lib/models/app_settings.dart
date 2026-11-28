@@ -13,6 +13,7 @@ class AppSettings {
     this.animationSpeed = 1.0,
     this.preferredAudioLanguage = 'auto',
     this.preferredVideoQuality = 'auto',
+    this.betaUpdatesEnabled = false,
   });
   final String language;
   final bool notificationsEnabled;
@@ -27,6 +28,7 @@ class AppSettings {
   final double animationSpeed;
   final String preferredAudioLanguage;
   final String preferredVideoQuality;
+  final bool betaUpdatesEnabled;
 
   AppSettings copyWith({
     String? language, bool? notificationsEnabled, bool? autoplay,
@@ -34,6 +36,7 @@ class AppSettings {
     bool? autoUpdatesEnabled, int? updateIntervalHours, int? accentColorValue,
     bool? animationsEnabled, double? animationSpeed,
     String? preferredAudioLanguage, String? preferredVideoQuality,
+    bool? betaUpdatesEnabled,
   }) => AppSettings(
     language: language ?? this.language,
     notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
@@ -48,6 +51,7 @@ class AppSettings {
     animationSpeed: animationSpeed ?? this.animationSpeed,
     preferredAudioLanguage: preferredAudioLanguage ?? this.preferredAudioLanguage,
     preferredVideoQuality: preferredVideoQuality ?? this.preferredVideoQuality,
+    betaUpdatesEnabled: betaUpdatesEnabled ?? this.betaUpdatesEnabled,
   );
 
   Map<String, Object> toJson() => {
@@ -61,6 +65,7 @@ class AppSettings {
     'animationSpeed': animationSpeed,
     'preferredAudioLanguage': preferredAudioLanguage,
     'preferredVideoQuality': preferredVideoQuality,
+    'betaUpdatesEnabled': betaUpdatesEnabled,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -77,5 +82,6 @@ class AppSettings {
     animationSpeed: (json['animationSpeed'] as num?)?.toDouble() ?? 1.0,
     preferredAudioLanguage: json['preferredAudioLanguage'] as String? ?? 'auto',
     preferredVideoQuality: json['preferredVideoQuality'] as String? ?? 'auto',
+    betaUpdatesEnabled: json['betaUpdatesEnabled'] as bool? ?? false,
   );
 }
