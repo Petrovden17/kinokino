@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - rebuild/build-346-three-platforms
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
@@ -35,25 +36,8 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android runner with a new non-conflicting application ID
-        run: |
-          flutter create --platforms=android --org com.osirisvectory --project-name=kinokino .
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          gradle = Path("android/app/build.gradle.kts")
-          source = gradle.read_text(encoding="utf-8")
-          source, count = re.subn(
-              r'applicationId\s*=\s*"[^"]+"',
-              'applicationId = "com.osirisvectory.kinokino.next"',
-              source,
-              count=1,
-          )
-          if count != 1:
-              raise SystemExit("Could not set the new Android application ID")
-          gradle.write_text(source, encoding="utf-8")
-          PY
+      - name: Generate Android runner
+        run: flutter create --platforms=android --org com.osirisvectory --project-name=kinokino .
 
       - name: Configure 16 KB page-size compatibility
         run: |
