@@ -56,6 +56,26 @@ jobs:
       - name: Generate Windows runner
         run: flutter create --platforms=windows --project-name=kinokino .
 
+      - name: Align Forge WebView package family for Windows
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import re
+
+          path = Path("pubspec.yaml")
+          source = path.read_text(encoding="utf-8")
+          replacements = [
+              (r"(?m)^  flutter_inappwebview_forge: 2\\.1\\.77$", "  flutter_inappwebview_forge: 2.1.79"),
+              (r"(?m)^  flutter_inappwebview_forge_windows: 1\\.0\\.15$", "  flutter_inappwebview_forge_windows: 1.0.16"),
+              (r"(?m)^  flutter_inappwebview_forge_platform_interface: 1\\.1\\.22$", "  flutter_inappwebview_forge_platform_interface: 1.1.23"),
+          ]
+          for pattern, replacement in replacements:
+              source, count = re.subn(pattern, replacement, source, count=1)
+              if count != 1:
+                  raise SystemExit(f"Could not apply Windows Forge dependency alignment: {pattern}")
+          path.write_text(source, encoding="utf-8")
+          '@ | python -
       - name: Get Flutter dependencies
         run: flutter pub get
 
