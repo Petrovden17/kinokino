@@ -56,6 +56,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _activeVariants = widget.variants;
     _activeUrl = _preferredVariant(_activeVariants, widget.preferredVideoQuality)?.url.toString() ?? widget.streamUrl;
     _activeTitle = widget.title;
+    _fullscreen = widget.tvMode;
+    if (widget.tvMode) {
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
     _initialize();
     _scheduleControlsHide();
   }
@@ -262,6 +267,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget _control(IconData icon, String tooltip, VoidCallback? action, {double size = 34, bool autofocus = false}) {
     return IconButton(
       tooltip: tooltip,
+      autofocus: autofocus,
       onPressed: action,
       iconSize: size,
       color: Colors.white,
@@ -450,7 +456,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             title: Text(_activeTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
             backgroundColor: Colors.black,
           ),
-          body: SafeArea(
+          body: SafeArea(top: !widget.tvMode, bottom: !widget.tvMode, left: !widget.tvMode, right: !widget.tvMode,
             child: _busy
               ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                   CircularProgressIndicator(), SizedBox(height: 14),
