@@ -55,6 +55,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _activeVariants = widget.variants;
     _activeUrl = _preferredVariant(_activeVariants, widget.preferredVideoQuality)?.url.toString() ?? widget.streamUrl;
     _activeTitle = widget.title;
+    // On Android, open the player in immersive mode so system bars stay hidden.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _fullscreen = true;
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
     _initialize();
     _scheduleControlsHide();
   }
@@ -248,8 +253,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _controlsTimer?.cancel();
-    if (_fullscreen && defaultTargetPlatform == TargetPlatform.windows) {
+    if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.setFullScreen(false);
+    } else if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     _controller?.removeListener(_onChanged);
     _controller?.dispose();
@@ -403,6 +410,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
             backgroundColor: Colors.black,
           ),
           body: SafeArea(
+            top: !_fullscreen,
+            bottom: !_fullscreen,
+            left: false,
+            right: false,
             child: _busy
               ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                   CircularProgressIndicator(), SizedBox(height: 14),
