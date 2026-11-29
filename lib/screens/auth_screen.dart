@@ -269,6 +269,12 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
+                  'При использовании приложения автоматически фиксируются IP-адрес и примерное местоположение по IP для безопасности и статистики. GPS-геолокация не используется.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: Colors.white54),
+                ),
+                const SizedBox(height: 6),
+                const Text(
                   'Гостевой аккаунт сохраняется на этом устройстве. После выхода или очистки данных восстановить его может быть невозможно.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, color: Colors.white54),
