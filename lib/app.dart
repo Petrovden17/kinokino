@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -89,9 +88,12 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
                 Navigator.pop(dialogContext);
                 try {
                   if (defaultTargetPlatform == TargetPlatform.android) {
-                    final uri = Uri.tryParse(update.downloadUrl);
-                    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-                      throw StateError('Не удалось открыть ссылку загрузки APK.');
+                    final path = await _updates.downloadAndroidApk(update);
+                    final launched = await _updates.installAndroidApk(path);
+                    if (!launched && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('APK сохранён. Разреши установку приложений для KinoKino и повтори установку в настройках.')),
+                      );
                     }
                   } else {
                     await _updates.downloadAndInstall(update);
