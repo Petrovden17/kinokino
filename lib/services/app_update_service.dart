@@ -66,33 +66,45 @@ class AppUpdateService {
     if (!Platform.isAndroid) {
       throw UnsupportedError('Загрузка APK доступна только на Android.');
     }
-    final temp = await getTemporaryDirectory();
-    final directory = Directory('${temp.path}/apk_updates');
+    // Keep verified APKs in app support storage: Android may clear the temporary cache.
+    final support = await getApplicationSupportDirectory();
+    final directory = Directory('\${support.path}/apk_updates');
     await directory.create(recursive: true);
     final safeTag = update.tag.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final path = '${directory.path}/kinokino-$safeTag.apk';
-    await _dio.download(
-      update.downloadUrl,
-      path,
-      onReceiveProgress: onProgress,
-      deleteOnError: true,
-      options: Options(
-        headers: const {'Accept': 'application/octet-stream'},
-      ),
-    );
+    final path = '\${directory.path}/kinokino-\${safeTag}.apk';
     final apk = File(path);
-    if (!await apk.exists() || await apk.length() < 1024 * 1024) {
-      await apk.delete().catchError((_) => apk);
-      throw StateError('Скачанный APK повреждён или слишком мал.');
+
+    Future<bool> isValid(File file) async {
+      if (!await file.exists() || await file.length() < 1024 * 1024) return false;
+      final handle = await file.open();
+      try {
+        final signature = await handle.read(4);
+        return signature.length == 4 && signature[0] == 0x50 && signature[1] == 0x4b;
+      } finally {
+        await handle.close();
+      }
     }
-    final handle = await apk.open();
-    final signature = await handle.read(4);
-    await handle.close();
-    if (signature.length < 4 || signature[0] != 0x50 || signature[1] != 0x4b) {
-      await apk.delete().catchError((_) => apk);
-      throw const FormatException('Загруженный файл не является APK-архивом.');
+
+    // Reuse a complete APK after app restarts or a failed installer launch.
+    if (await isValid(apk)) return path;
+
+    final partial = File('$path.part');
+    await partial.delete().catchError((_) => partial);
+    try {
+      await _dio.download(update.downloadUrl, partial.path,
+        onReceiveProgress: onProgress, deleteOnError: true,
+        options: Options(headers: const {'Accept': 'application/octet-stream'}));
+      if (!await isValid(partial)) {
+        throw StateError('Скачанный APK повреждён или слишком мал.');
+      }
+      // Replace the final file only after the new download has passed validation.
+      if (await apk.exists()) await apk.delete();
+      final completed = await partial.rename(path);
+      return completed.path;
+    } catch (_) {
+      await partial.delete().catchError((_) => partial);
+      rethrow;
     }
-    return path;
   }
 
   Future<bool> installAndroidApk(String path) async {
