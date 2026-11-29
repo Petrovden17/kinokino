@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - stable/app-release1-guest-admin
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
