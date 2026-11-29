@@ -123,7 +123,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
           content: SingleChildScrollView(
             child: Text(
               'Найдена тестовая сборка $tag. Бета-версии могут содержать ошибки. '
-              'APK будет скачан, после чего Android попросит подтвердить установку.\\n\\n'
+              '${defaultTargetPlatform == TargetPlatform.android ? 'APK будет скачан, после чего Android попросит подтвердить установку.' : 'Архив будет скачан, затем приложение обновится и перезапустится.'}\\n\\n'
               '${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}',
             ),
           ),
