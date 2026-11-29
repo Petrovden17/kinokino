@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -5,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'services/background_update_task.dart';
 import 'app.dart';
 import 'services/secure_auth_local_storage.dart';
@@ -31,9 +33,18 @@ Future<void> main() async {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
     );
-    await notifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+    final prefs = await SharedPreferences.getInstance();
+    final settingsJson = prefs.getString('kinokino_settings_v1');
+    final settings = settingsJson == null
+        ? <String, dynamic>{}
+        : (jsonDecode(settingsJson) as Map<String, dynamic>);
+    if (settings['notificationsEnabled'] != false &&
+        prefs.getBool('kinokino_notification_permission_requested') != true) {
+      await notifications
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+      await prefs.setBool('kinokino_notification_permission_requested', true);
+    }
 
     await Workmanager().initialize(
       _backgroundCallbackDispatcher,
@@ -44,7 +55,7 @@ Future<void> main() async {
       _backgroundUpdateTaskName,
       frequency: const Duration(minutes: 15),
       constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
     );
   }
   await Supabase.initialize(
