@@ -28,6 +28,8 @@ dependencies:
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
   url_launcher: ^6.3.2
+  workmanager: ^0.10.10
+  flutter_local_notifications: ^19.5.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
