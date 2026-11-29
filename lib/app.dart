@@ -29,6 +29,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   bool _ready = false;
   bool _updatePromptShown = false;
   bool _betaPromptShown = false;
+  bool _betaCheckAttempted = false;
   String? _profileEnsuredForUser;
   Timer? _updateTimer;
   bool _updateCheckRunning = false;
@@ -71,13 +72,15 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
         (!settings.autoUpdatesEnabled && !settings.betaUpdatesEnabled)) return;
     _updateCheckRunning = true;
     try {
-      final due = await _settings.isUpdateCheckDue(_settings.settings.updateIntervalHours);
-      if (due && mounted) {
-        if (settings.betaUpdatesEnabled) {
-          final prompted = await _checkForBetaUpdate();
-          if (prompted) return;
-        }
-        if (settings.autoUpdatesEnabled) await _checkForUpdates();
+      // Beta discovery is independent of the stable-update interval: users
+      // should not wait hours after enabling beta updates.
+      if (settings.betaUpdatesEnabled && !_betaCheckAttempted && mounted) {
+        final prompted = await _checkForBetaUpdate();
+        if (prompted) return;
+      }
+      final due = await _settings.isUpdateCheckDue(settings.updateIntervalHours);
+      if (due && mounted && settings.autoUpdatesEnabled) {
+        await _checkForUpdates();
       }
     } finally {
       _updateCheckRunning = false;
@@ -85,7 +88,8 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   }
 
   Future<bool> _checkForBetaUpdate() async {
-    if (_betaPromptShown || !_settings.settings.betaUpdatesEnabled) return false;
+    if (_betaPromptShown || _betaCheckAttempted || !_settings.settings.betaUpdatesEnabled) return false;
+    _betaCheckAttempted = true;
     try {
       final release = await _betaReleases.latest(
         installedBuild: AppUpdateService.currentBuild,
