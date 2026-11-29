@@ -37,6 +37,28 @@ class CreatorService {
     await _client.from('creator_announcements').update({'is_published': published, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', id);
   }
 
+  Future<Map<String, dynamic>> loadOverview() async {
+    final response = await _client.functions.invoke(
+      'creator-account-admin', body: {'action': 'overview'},
+    );
+    final data = response.data is Map ? Map<String, dynamic>.from(response.data as Map) : <String, dynamic>{};
+    if (response.status < 200 || response.status >= 300) {
+      throw Exception(data['error'] ?? 'Не удалось загрузить статистику');
+    }
+    return data;
+  }
+
+  Future<Map<String, dynamic>> loadUserDetail(String userId) async {
+    final response = await _client.functions.invoke(
+      'creator-account-admin', body: {'action': 'user_detail', 'user_id': userId},
+    );
+    final data = response.data is Map ? Map<String, dynamic>.from(response.data as Map) : <String, dynamic>{};
+    if (response.status < 200 || response.status >= 300) {
+      throw Exception(data['error'] ?? 'Не удалось загрузить данные пользователя');
+    }
+    return data;
+  }
+
   Future<List<Map<String, dynamic>>> loadAccounts({int page = 1}) async {
     final response = await _client.functions.invoke(
       'creator-account-admin',
