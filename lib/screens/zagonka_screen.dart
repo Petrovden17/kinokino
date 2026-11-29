@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:collection';
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _playerWindowOpened = false;
   int? _playerWindowId;
   bool _isFullscreen = false;
+  bool _playerControlsVisible = false;
+  Timer? _playerControlsTimer;
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
   String? _error;
@@ -44,6 +47,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   @override
   void initState() {
     super.initState();
+    // Keep the movie view truly edge-to-edge from the moment it opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _enterFullscreen());
     // Without a Kinopoisk ID, only KinoBox supports direct IMDb/title search.
     if (widget.kinopoiskId == null || widget.kinopoiskId! <= 0) {
       _sourceAttemptIndex = _playerSourceHosts.indexOf('kinobox.tv');
@@ -321,10 +326,29 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         contentBlockers: _adContentBlockers,
       );
 
+  void _revealPlayerControls() {
+    if (!mounted) return;
+    _playerControlsTimer?.cancel();
+    if (!_playerControlsVisible) {
+      setState(() => _playerControlsVisible = true);
+    }
+    _playerControlsTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _playerControlsVisible = false);
+    });
+  }
+
   Future<void> _enterFullscreen() async {
     if (!mounted || _isFullscreen) return;
     _isFullscreen = true;
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    await SystemChrome.setSystemUIChangeCallback((visible) async {
+      if (visible && mounted) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        if (mounted && _isFullscreen) {
+          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        }
+      }
+    });
     await SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
@@ -334,6 +358,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Future<void> _leaveFullscreen() async {
     if (!_isFullscreen) return;
     _isFullscreen = false;
+    await SystemChrome.setSystemUIChangeCallback(null);
+    _playerControlsTimer?.cancel();
     await SystemChrome.setPreferredOrientations(const []);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
@@ -737,6 +763,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   @override
   void dispose() {
+    _playerControlsTimer?.cancel();
+    SystemChrome.setSystemUIChangeCallback(null);
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -757,7 +785,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       },
       child: Scaffold(
       backgroundColor: Colors.black,
-      body: Stack(
+      body: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _revealPlayerControls(),
+        child: Stack(
         fit: StackFit.expand,
         children: [
           // Keep the source page alive for cookies/session and popup creation,
@@ -953,8 +984,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             Positioned(
               top: 12,
               right: 12,
-              child: SafeArea(
-                child: PopupMenuButton<int>(
+              child: IgnorePointer(
+                ignoring: !_playerControlsVisible,
+                child: AnimatedOpacity(
+                  opacity: _playerControlsVisible ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: SafeArea(
+                    child: PopupMenuButton<int>(
                   tooltip: 'Сменить плеер',
                   onSelected: _selectPlayerSource,
                   color: const Color(0xFF202124),
@@ -991,6 +1027,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         ),
                       ),
                   ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1054,6 +1092,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
               ),
             ),
         ],
+        ),
       ),
       ),
     );
