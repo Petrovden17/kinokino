@@ -14,6 +14,7 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
   bool _checking = false;
   List<Map<String, dynamic>> _announcements = [];
   List<Map<String, dynamic>> _accounts = [];
+  Map<String, dynamic> _overview = {};
   final _accountSearch = TextEditingController();
   int _accountPage = 1;
   bool _accountsHasMore = true;
@@ -35,10 +36,12 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
         throw Exception('У этого аккаунта нет прав создателя.');
       }
       final values = await Future.wait([_creator.announcements(), _creator.loadAccounts()]);
+      final overview = await _creator.loadOverview();
       if (!mounted) return;
       setState(() {
         _announcements = values[0];
         _accounts = values[1];
+        _overview = overview;
         _accountPage = 1;
         _accountsHasMore = _accounts.length == 100;
       });
@@ -56,6 +59,15 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
       (account['email']?.toString().toLowerCase().contains(query) ?? false) ||
       (account['display_name']?.toString().toLowerCase().contains(query) ?? false) ||
       account['id'].toString().toLowerCase().contains(query)).toList();
+  }
+
+  String _dateTimeLabel(dynamic value, {String fallback = '—'}) {
+    final raw = value?.toString() ?? '';
+    if (raw.isEmpty) return fallback;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return fallback;
+    final local = parsed.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}.${local.month.toString().padLeft(2, '0')}.${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
   String _dateLabel(dynamic value, {String fallback = '—'}) {
@@ -76,6 +88,82 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
 
   void _toggleExtraInfo() {
     setState(() => _showExtraInfo = !_showExtraInfo);
+  }
+
+  Future<void> _openAccountDetails(Map<String, dynamic> account) async {
+    final future = _creator.loadUserDetail(account['id'].toString());
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Подробности пользователя'),
+        content: SizedBox(
+          width: 560,
+          child: FutureBuilder<Map<String, dynamic>>(
+            future: future,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()));
+              }
+              if (snapshot.hasError) {
+                return SelectableText('Не удалось загрузить данные: ${snapshot.error}');
+              }
+              final data = snapshot.data ?? {};
+              final user = Map<String, dynamic>.from(data['user'] as Map? ?? {});
+              final activity = data['activity'] is Map
+                  ? Map<String, dynamic>.from(data['activity'] as Map)
+                  : <String, dynamic>{};
+              final history = data['watch_history'] as List? ?? const [];
+              final favorites = data['favorites'] as List? ?? const [];
+              final ratings = data['ratings'] as List? ?? const [];
+              final place = [
+                activity['city'], activity['region'], activity['country'] ?? activity['country_code'],
+              ].where((v) => v != null && v.toString().trim().isNotEmpty).join(', ');
+              Widget line(String label, dynamic value) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 142, child: Text(label, style: const TextStyle(color: Colors.white60))),
+                  Expanded(child: SelectableText(value == null || value.toString().isEmpty ? '—' : value.toString())),
+                ]),
+              );
+              return SingleChildScrollView(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  line('Имя', user['display_name']),
+                  line('Email', user['email']),
+                  line('Тип аккаунта', user['is_anonymous'] == true ? 'Гостевой' : 'Обычный'),
+                  line('ID', user['id']),
+                  line('Регистрация', _dateTimeLabel(user['created_at'])),
+                  line('Последний вход', _dateTimeLabel(user['last_sign_in_at'])),
+                  const Divider(height: 22),
+                  const Text('Сеть и местоположение', style: TextStyle(fontWeight: FontWeight.bold)),
+                  line('IP-адрес', activity['last_ip']),
+                  line('Местоположение', place),
+                  line('Часовой пояс', activity['timezone']),
+                  line('Последняя активность', _dateTimeLabel(activity['last_seen_at'])),
+                  line('Посещений', activity['visit_count']),
+                  line('Платформа', activity['platform']),
+                  line('Версия приложения', activity['app_version']),
+                  line('User-Agent', activity['user_agent']),
+                  if (activity.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text('Сетевые данные ещё не получены. Пользователь должен разрешить сбор аналитики и открыть приложение.',
+                        style: TextStyle(color: Colors.white60, fontSize: 12)),
+                    ),
+                  const Divider(height: 22),
+                  const Text('Активность в каталоге', style: TextStyle(fontWeight: FontWeight.bold)),
+                  line('История просмотров', '${history.length} последних записей'),
+                  line('Избранное', '${favorites.length} последних записей'),
+                  line('Оценки', '${ratings.length} последних записей'),
+                ],
+              ));
+            },
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
+      ),
+    );
   }
 
   Future<void> _loadMoreAccounts() async {
@@ -202,6 +290,18 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
     catch (e) { if (mounted) setState(() => _error = 'Не удалось удалить: $e'); }
   }
 
+  Widget _statCard(String label, dynamic value) => SizedBox(
+    width: 155,
+    child: Card(child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(value?.toString() ?? '—', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 3),
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+      ]),
+    )),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Панель создателя'),
@@ -217,6 +317,15 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
             FilledButton(onPressed: _refresh, child: const Text('Повторить')),
           ])))
       : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            _statCard('Пользователи', _overview['total_users']),
+            _statCard('Гости', _overview['guest_users']),
+            _statCard('Активны за 7 дней', _overview['active_7_days']),
+            _statCard('Активны за 30 дней', _overview['active_30_days']),
+            _statCard('Просмотры', _overview['watch_events']),
+            _statCard('С IP/геоданными', _overview['users_with_activity']),
+          ]),
+          const SizedBox(height: 14),
           OutlinedButton.icon(
             onPressed: _toggleExtraInfo,
             icon: Icon(_showExtraInfo ? Icons.visibility_off_outlined : Icons.analytics_outlined),
@@ -263,6 +372,7 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
                 if (_showExtraInfo) account['email_confirmed_at'] == null ? 'Email не подтверждён' : 'Email подтверждён',
               ].where((part) => part.isNotEmpty).join(' • ')),
               isThreeLine: _showExtraInfo,
+              onTap: () => _openAccountDetails(account),
               trailing: account['is_creator'] == true
                 ? const Icon(Icons.verified_user_outlined, color: Colors.amber)
                 : PopupMenuButton<String>(
