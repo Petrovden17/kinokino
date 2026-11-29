@@ -870,8 +870,17 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     '[KinoKino bootstrap] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
                   );
                   if (request.isForMainFrame == true && mounted) {
-                    setState(() => _error =
-                        'Не удалось подготовить плеер. Проверь подключение и попробуй ещё раз.');
+                    // A provider may be unavailable or region-blocked. Try
+                    // the next configured source automatically before showing
+                    // a terminal error to the user.
+                    if (_sourceAttemptIndex + 1 < _playerSourceHosts.length) {
+                      Future<void>.microtask(
+                        () => _tryNextPlayerSource('main-frame network error'),
+                      );
+                    } else {
+                      setState(() => _error =
+                          'Не удалось подключить ни один источник плеера. Проверь подключение или попробуй позже.');
+                    }
                   }
                 },
                   onConsoleMessage: (_, message) =>
