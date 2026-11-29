@@ -40,10 +40,9 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const action = body?.action;
 
-    // Visit telemetry is available to an authenticated user only after an explicit opt-in.
-    // The Edge Function derives network metadata from proxy headers; the app never submits an IP.
+    // Activity metadata is recorded for the signed-in account. IP and approximate location
+    // are derived from trusted reverse-proxy headers; the client never submits an IP address.
     if (action === "track_visit") {
-      if (body?.consent !== true) return json({ error: "Analytics consent is required" }, 400);
       const header = (name: string) => req.headers.get(name)?.trim() ?? "";
       const forwarded = header("x-forwarded-for").split(",")[0]?.trim() ?? "";
       const rawIp = header("cf-connecting-ip") || header("x-real-ip") || forwarded;
@@ -71,7 +70,6 @@ Deno.serve(async (req: Request) => {
         platform: clean(body.platform, 80),
         app_version: clean(body.app_version, 40),
         is_anonymous: authData.user.is_anonymous === true,
-        analytics_consent_at: now,
         updated_at: now,
       }, { onConflict: "user_id" });
       if (activityError) return json({ error: activityError.message }, 400);
@@ -134,7 +132,7 @@ Deno.serve(async (req: Request) => {
         admin.from("watch_history").select("id,media_id,media_type,media,watched_at,progress_seconds").eq("user_id", userId).order("watched_at", { ascending: false }).limit(100),
         admin.from("favorites").select("id,media_id,media_type,media,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(100),
         admin.from("ratings").select("id,media_id,media_type,rating,updated_at").eq("user_id", userId).order("updated_at", { ascending: false }).limit(100),
-        admin.from("kinokino_user_activity").select("last_seen_at,visit_count,last_ip,country_code,country,region,city,timezone,user_agent,platform,app_version,is_anonymous,analytics_consent_at").eq("user_id", userId).maybeSingle(),
+        admin.from("kinokino_user_activity").select("last_seen_at,visit_count,last_ip,country_code,country,region,city,timezone,user_agent,platform,app_version,is_anonymous").eq("user_id", userId).maybeSingle(),
       ]);
       for (const result of [profile, history, favorites, ratings, activity]) {
         if (result.error) return json({ error: result.error.message }, 400);
