@@ -30,6 +30,8 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   List<MediaItem> _recommendations = [];
   List<MediaItem> _similar = [];
   bool _loading = true;
+  bool _relatedLoading = true;
+  String? _relatedError;
   String? _error;
   double _rating = 0;
   String get _type => ['tv', 'animated_tv'].contains(widget.item.mediaType.toLowerCase()) ? 'tv' : 'movie';
@@ -212,7 +214,25 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     } catch (e) {
       error = e.toString();
     }
-    // Kinopoisk supplements catalogue metadata. Its private token remains server-side.
+
+    // Render the details screen as soon as TMDB responds. Optional
+    // Kinopoisk enrichment must never keep recommendations hidden behind
+    // the full-screen loading spinner.
+    if (mounted) {
+      setState(() {
+        _details = details;
+        _error = error;
+        _loading = false;
+      });
+    }
+
+    // Load both related lists independently of the optional Kinopoisk work.
+    final relatedTask = _loadRelated(details);
+    await _loadKinopoiskMetadata(details);
+    await relatedTask;
+  }
+
+  Future<void> _loadKinopoiskMetadata(Map<String, dynamic>? details) async {
     Map<String, dynamic>? kpFilm;
     int? kinopoiskId;
     List<Map<String, dynamic>> kpSeasons = [];
@@ -233,18 +253,39 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         }
       }
     } catch (_) {
-      // Keep the TMDB catalogue usable if the optional metadata API is unavailable.
+      // Optional metadata must not affect TMDB details or related titles.
     }
-    // Keep similar titles and recommendations separate so neither endpoint
-    // can hide the other and each section can be loaded independently.
-    List<MediaItem> recommendations = [];
-    List<MediaItem> similar = [];
-    try {
-      recommendations = await _tmdb.recommendations(widget.item.id, type: _type);
-    } catch (_) {}
-    try {
-      similar = await _tmdb.similar(widget.item.id, type: _type);
-    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _kpFilm = kpFilm;
+        _kinopoiskId = kinopoiskId;
+        _kpSeasons = kpSeasons;
+        _kpVideos = kpVideos;
+      });
+    }
+  }
+
+  Future<void> _loadRelated(Map<String, dynamic>? details) async {
+    if (mounted) setState(() {
+      _relatedLoading = true;
+      _relatedError = null;
+    });
+
+    Object? recommendationsError;
+    Object? similarError;
+    final results = await Future.wait<List<MediaItem>>([
+      _tmdb.recommendations(widget.item.id, type: _type).catchError((error) {
+        recommendationsError = error;
+        return <MediaItem>[];
+      }),
+      _tmdb.similar(widget.item.id, type: _type).catchError((error) {
+        similarError = error;
+        return <MediaItem>[];
+      }),
+    ]);
+
+    var recommendations = results[0];
+    var similar = results[1];
     if (details != null) {
       if (recommendations.isEmpty) {
         recommendations = _relatedFallback(details, const ['recommendations', 'similar']);
@@ -253,6 +294,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         similar = _relatedFallback(details, const ['similar', 'recommendations']);
       }
     }
+
     final recommendationsById = <String, MediaItem>{
       for (final item in recommendations)
         if (item.id != widget.item.id) '${item.mediaType}:${item.id}': item,
@@ -261,16 +303,15 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       for (final item in similar)
         if (item.id != widget.item.id) '${item.mediaType}:${item.id}': item,
     };
+
     if (mounted) setState(() {
-      _details = details;
-      _kpFilm = kpFilm;
-      _kinopoiskId = kinopoiskId;
-      _kpSeasons = kpSeasons;
-      _kpVideos = kpVideos;
       _recommendations = recommendationsById.values.toList();
       _similar = similarById.values.toList();
-      _error = error;
-      _loading = false;
+      _relatedLoading = false;
+      _relatedError = _recommendations.isEmpty && _similar.isEmpty &&
+              (recommendationsError != null || similarError != null)
+          ? 'Не удалось загрузить подборки из TMDB. Проверьте подключение и нажмите «Повторить».'
+          : null;
     });
   }
 
@@ -293,28 +334,47 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   }
 
   Widget _relatedSection(String title, List<MediaItem> items) {
-    if (items.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
         child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
       ),
-      SizedBox(height: 250, child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => PosterCard(
-          item: items[i],
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-            MediaDetailsScreen(
-              item: items[i],
-              preferredAudioLanguage: widget.preferredAudioLanguage,
-              preferredVideoQuality: widget.preferredVideoQuality,
-              tvMode: widget.tvMode,
-            ))),
+      if (items.isNotEmpty)
+        SizedBox(height: 250, child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          scrollDirection: Axis.horizontal,
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => PosterCard(
+            item: items[i],
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+              MediaDetailsScreen(
+                item: items[i],
+                preferredAudioLanguage: widget.preferredAudioLanguage,
+                preferredVideoQuality: widget.preferredVideoQuality,
+                tvMode: widget.tvMode,
+              ))),
+          ),
+        ))
+      else if (_relatedLoading)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: LinearProgressIndicator(),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: Text(_relatedError ?? 'Пока нет доступных названий в этой подборке.'),
         ),
-      )),
+      if (title == 'Похожие' && !_relatedLoading && _relatedError != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: TextButton.icon(
+            onPressed: () => _loadRelated(_details),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Повторить загрузку'),
+          ),
+        ),
     ]);
   }
 
