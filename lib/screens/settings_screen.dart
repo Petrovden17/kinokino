@@ -22,7 +22,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _notice;
   bool _checkingUpdates = false;
   bool _isCreator = false;
-  bool _analyticsConsent = false;
   bool _betaLoading = false;
   bool _betaInstalling = false;
   bool _diagnosticsRunning = false;
@@ -35,23 +34,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _value = widget.service.settings;
     _loadBetaAccess();
-    _loadAnalyticsConsent();
-  }
-
-  Future<void> _loadAnalyticsConsent() async {
-    final allowed = await AuthService().analyticsConsent();
-    if (mounted) setState(() => _analyticsConsent = allowed);
-  }
-
-  Future<void> _changeAnalyticsConsent(bool allowed) async {
-    await AuthService().setAnalyticsConsent(allowed);
-    if (!mounted) return;
-    setState(() => _analyticsConsent = allowed);
-    if (allowed) {
-      try {
-        await AuthService().recordVisit(platform: Platform.isAndroid ? 'Android' : Platform.isWindows ? 'Windows' : 'Other');
-      } catch (_) {}
-    }
   }
 
   Widget _colorChoice(Color color, String label) {
@@ -351,13 +333,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       SwitchListTile(title: const Text('Уведомления'), value: _value.notificationsEnabled,
         onChanged: (v) => _save(_value.copyWith(notificationsEnabled: v))),
-      SwitchListTile(
-        secondary: const Icon(Icons.privacy_tip_outlined),
-        title: const Text('Передавать IP и примерное местоположение'),
-        subtitle: const Text('Страна/город по IP, платформа и время посещения для панели создателя. Без GPS.'),
-        value: _analyticsConsent,
-        onChanged: _changeAnalyticsConsent,
-      ),
       SwitchListTile(title: const Text('Автовоспроизведение'), value: _value.autoplay,
         onChanged: (v) => _save(_value.copyWith(autoplay: v))),
       const Divider(height: 28),
