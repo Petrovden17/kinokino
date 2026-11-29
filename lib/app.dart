@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +13,7 @@ import 'services/auth_service.dart';
 import 'services/profile_service.dart';
 import 'services/settings_service.dart';
 import 'services/app_update_service.dart';
+import 'services/beta_release_service.dart';
 
 class KinoKinoApp extends StatefulWidget {
   const KinoKinoApp({super.key, this.tvMode = false});
@@ -23,8 +25,10 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   final ProfileService _profiles = ProfileService();
   final SettingsService _settings = SettingsService();
   final AppUpdateService _updates = AppUpdateService();
+  final BetaReleaseService _betaReleases = BetaReleaseService();
   bool _ready = false;
   bool _updatePromptShown = false;
+  bool _betaPromptShown = false;
   String? _profileEnsuredForUser;
   Timer? _updateTimer;
   bool _updateCheckRunning = false;
@@ -62,13 +66,102 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _checkIfUpdateCheckDue() async {
-    if (_updateCheckRunning || !_settings.settings.autoUpdatesEnabled || _updatePromptShown) return;
+    final settings = _settings.settings;
+    if (_updateCheckRunning || _updatePromptShown || _betaPromptShown ||
+        (!settings.autoUpdatesEnabled && !settings.betaUpdatesEnabled)) return;
     _updateCheckRunning = true;
     try {
       final due = await _settings.isUpdateCheckDue(_settings.settings.updateIntervalHours);
-      if (due && mounted) await _checkForUpdates();
+      if (due && mounted) {
+        if (settings.betaUpdatesEnabled) {
+          final prompted = await _checkForBetaUpdate();
+          if (prompted) return;
+        }
+        if (settings.autoUpdatesEnabled) await _checkForUpdates();
+      }
     } finally {
       _updateCheckRunning = false;
+    }
+  }
+
+  Future<bool> _checkForBetaUpdate() async {
+    if (_betaPromptShown || !_settings.settings.betaUpdatesEnabled) return false;
+    try {
+      final release = await _betaReleases.latest(
+        installedBuild: AppUpdateService.currentBuild,
+      );
+      if (!mounted || release == null) return false;
+      final tag = (release['tag_name'] ?? '').toString();
+      if (tag.isEmpty) return false;
+
+      final prefs = await SharedPreferences.getInstance();
+      const promptedKey = 'kinokino_last_prompted_beta_tag';
+      if (prefs.getString(promptedKey) == tag) return false;
+      await prefs.setString(promptedKey, tag);
+
+      final asset = release['beta_asset'];
+      final url = asset is Map
+          ? (asset['browser_download_url'] ?? '').toString()
+          : '';
+      if (url.isEmpty) return false;
+
+      _betaPromptShown = true;
+      final update = AppUpdateInfo(
+        tag: tag,
+        downloadUrl: url,
+        notes: (release['body'] ?? '').toString(),
+      );
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Доступна новая бета-версия KinoKino'),
+          content: SingleChildScrollView(
+            child: Text(
+              'Найдена тестовая сборка $tag. Бета-версии могут содержать ошибки. '
+              'APK будет скачан, после чего Android попросит подтвердить установку.\\n\\n'
+              '${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Позже'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                try {
+                  if (defaultTargetPlatform == TargetPlatform.android) {
+                    final path = await _updates.downloadAndroidApk(update);
+                    final launched = await _updates.installAndroidApk(path);
+                    if (!launched && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('APK сохранён. Разреши установку приложений для KinoKino и повтори установку в настройках.'),
+                        ),
+                      );
+                    }
+                  } else {
+                    await _updates.downloadAndInstall(update);
+                  }
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Не удалось установить бета-версию: $e')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.science_outlined),
+              label: const Text('Скачать и установить'),
+            ),
+          ],
+        ),
+      );
+      return true;
+    } catch (_) {
+      // Beta discovery must never block normal app startup or stable updates.
+      return false;
     }
   }
 
