@@ -238,7 +238,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
     final tag = (release?['tag_name'] ?? '').toString();
     final build = release?['build_number'] as int? ??
-        int.tryParse(RegExp(r'(\d+)
+        int.tryParse(RegExp(r'(\d+)$').firstMatch(tag)?.group(1) ?? '');
+    if (url.isEmpty || tag.isEmpty || build == null) {
+      setState(() => _notice = 'У выбранной бета-сборки нет установочного файла.');
+      return;
+    }
+
+    if (Platform.isAndroid && build < AppUpdateService.currentBuild) {
+      setState(() => _notice =
+          'Android не разрешает штатную установку APK с более низким номером сборки. Откат бета-версии доступен в Windows.');
+      return;
+    }
+
+    if (Platform.isWindows && build < AppUpdateService.currentBuild) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Откат бета-версии'),
+          content: Text('Установить KinoKino $tag вместо текущей сборки ${AppUpdateService.currentBuild}? Более новые исправления будут заменены выбранной версией.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Откатить версию'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() { _betaInstalling = true; _notice = 'Подготавливаем бета-версию $tag…'; });
+    try {
+      final update = AppUpdateInfo(
+        tag: tag,
+        downloadUrl: url,
+        notes: (release?['body'] ?? '').toString(),
+      );
+      if (Platform.isAndroid) {
+        await _downloadAndInstallAndroid(update);
+      } else {
+        await _updates.downloadAndInstall(update);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _notice = 'Не удалось установить бета-версию: $e');
+    } finally {
+      if (mounted) setState(() => _betaInstalling = false);
+    }
+  }
 
   Widget _betaSettingsSection() {
     final release = _betaRelease;
@@ -266,7 +316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ? 'Загружаем список тестовых сборок…'
                 : _betaReleases.isEmpty
                     ? 'Нет опубликованных тестовых сборок для вашей платформы.'
-                    : 'Доступно версий: \${_betaReleases.length}. Выбрана: $name'),
+                    : 'Доступно версий: ${_betaReleases.length}. Выбрана: $name'),
             if (_betaReleases.isNotEmpty) ...[
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
