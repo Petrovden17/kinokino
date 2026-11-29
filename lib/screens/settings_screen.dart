@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../services/settings_service.dart';
 import '../services/backup_service.dart';
@@ -37,6 +38,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _value = widget.service.settings;
     _loadBetaAccess();
+    _restoreDownloadedApk();
+  }
+
+  static const String _savedApkPathKey = 'kinokino_saved_android_apk_path';
+
+  Future<void> _restoreDownloadedApk() async {
+    if (!Platform.isAndroid) return;
+    final prefs = await SharedPreferences.getInstance();
+    final savedPath = prefs.getString(_savedApkPathKey);
+    if (savedPath == null) return;
+    final file = File(savedPath);
+    if (await file.exists() && await file.length() >= 1024 * 1024) {
+      if (mounted) setState(() => _downloadedApkPath = savedPath);
+    } else {
+      await prefs.remove(_savedApkPathKey);
+    }
   }
 
   Widget _colorChoice(Color color, String label) {
@@ -310,6 +327,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (!mounted) return;
       final downloadedBytes = await File(path).length();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_savedApkPathKey, path);
       if (!mounted) return;
       setState(() {
         _downloadingApk = false;
@@ -581,7 +600,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         FilledButton.icon(
           onPressed: _downloadingApk ? null : _installDownloadedAndroidApk,
           icon: const Icon(Icons.install_mobile),
-          label: const Text('Установить скачанный APK'),
+          label: const Text('Повторить установку сохранённого APK'),
         ),
       ],
     ])),
