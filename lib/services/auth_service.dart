@@ -7,6 +7,16 @@ class AuthService {
     await _client.auth.signInWithPassword(email: email.trim(), password: password);
   }
 
+  Future<void> signInAsGuest() async {
+    final response = await _client.auth.signInAnonymously(
+      data: {'display_name': 'Гость'},
+    );
+    final user = response.user;
+    if (user != null) {
+      await ensureProfile(user.id, 'Гость');
+    }
+  }
+
   Future<bool> signUp({
     required String email,
     required String password,
