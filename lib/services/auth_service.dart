@@ -1,5 +1,4 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthService {
   SupabaseClient get _client => Supabase.instance.client;
@@ -16,18 +15,8 @@ class AuthService {
     if (user != null) await ensureProfile(user.id, 'Гость');
   }
 
-  Future<void> setAnalyticsConsent(bool allowed) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('kinokino_analytics_consent', allowed);
-  }
-
-  Future<bool> analyticsConsent() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('kinokino_analytics_consent') ?? false;
-  }
-
   Future<void> recordVisit({required String platform}) async {
-    if (!await analyticsConsent() || _client.auth.currentUser == null) return;
+    if (_client.auth.currentUser == null) return;
     final response = await _client.functions.invoke(
       'creator-account-admin',
       body: {
