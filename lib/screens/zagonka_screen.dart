@@ -865,13 +865,20 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     );
                   }
                 },
-                // Attach the original popup WebView in this screen. It
-                // retains opener/session/referrer state and the site's user gesture.
+                // Some licensed player providers open playback in a real
+                // WebView window. Attach that window here instead of rejecting it:
+                // rejecting it leaves the user with a black screen after "Play".
+                // The ad URL checks below still reject known advertising hosts.
                 onCreateWindow: (_, action) async {
-                  // The desired KinoKino player is embedded in the current page.
-                  // Reject all new windows so ad pop-ups/pop-unders never load.
-                  debugPrint('[KinoKino] blocked new window: ${action.request.url}');
-                  return false;
+                  if (!mounted) return false;
+                  debugPrint('[KinoKino] opening player window: ${action.request.url}');
+                  setState(() {
+                    _playerWindowId = action.windowId;
+                    _playerWindowOpened = true;
+                    _playerLoading = true;
+                    _error = null;
+                  });
+                  return true;
                 },
                 onReceivedError: (_, request, error) {
                   debugPrint(
@@ -903,12 +910,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     _interceptAdResource(controller, request),
                 shouldOverrideUrlLoading: (controller, action) async {
                   final target = action.request.url?.toString();
-                  if (defaultTargetPlatform == TargetPlatform.android &&
-                      action.isForMainFrame &&
-                      !_isAllowedPlayerMainFrameUrl(target)) {
-                    debugPrint('[KinoKino] blocked top-level redirect: $target');
-                    return NavigationActionPolicy.CANCEL;
-                  }
+                  // Player providers legitimately redirect their playback
+                  // window to a separate CDN/player host. Restricting the main
+                  // frame to the catalogue domains silently blocks those streams.
+                  // Known ad hosts and ad-list matches remain blocked below.
                   final source = _sourceUrlByController[controller] ?? _pageUrl.toString();
                   final listBlocked = target != null &&
                       AdFilterEngine.instance.shouldBlock(
