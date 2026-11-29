@@ -19,7 +19,7 @@ class KinoKinoApp extends StatefulWidget {
   @override
   State<KinoKinoApp> createState() => _KinoKinoAppState();
 }
-class _KinoKinoAppState extends State<KinoKinoApp> {
+class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   final ProfileService _profiles = ProfileService();
   final SettingsService _settings = SettingsService();
   final AppUpdateService _updates = AppUpdateService();
@@ -32,7 +32,16 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializeServices();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android may suspend timers while the app is backgrounded; re-check promptly on return.
+    if (state == AppLifecycleState.resumed) {
+      _checkIfUpdateCheckDue();
+    }
   }
 
   Future<void> _initializeServices() async {
@@ -118,6 +127,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _updateTimer?.cancel();
     super.dispose();
   }
