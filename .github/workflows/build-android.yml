@@ -165,6 +165,10 @@ jobs:
               encoding="utf-8")
 
           # Allow the app to hand a downloaded APK to Android's package installer.
+          permission = '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+          if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
+              content = content.replace("    <application", permission + "    <application", 1)
+
           permission = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
           if "android.permission.REQUEST_INSTALL_PACKAGES" not in content:
               content = content.replace("    <application", permission + "    <application", 1)
