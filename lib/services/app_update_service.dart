@@ -27,7 +27,7 @@ class AppUpdateService {
     if (data is! List) throw const FormatException('GitHub вернул некорректный список релизов.');
 
     final isAndroid = Platform.isAndroid;
-    final tagPattern = isAndroid ? RegExp(r'^build-(\d+)$') : RegExp(r'^beta-(\d+)$');
+    final tagPattern = isAndroid ? RegExp(r'^build-(\\d+)$') : RegExp(r'^beta-(\\d+)$');
     final assetName = isAndroid ? 'app-release.apk' : 'KinoKino-Beta-Windows-x64.zip';
     Map? latestRelease;
     var latestBuild = -1;
@@ -68,10 +68,10 @@ class AppUpdateService {
     }
     // Keep verified APKs in app support storage: Android may clear the temporary cache.
     final support = await getApplicationSupportDirectory();
-    final directory = Directory('\${support.path}/apk_updates');
+    final directory = Directory('${support.path}/apk_updates');
     await directory.create(recursive: true);
     final safeTag = update.tag.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final path = '\${directory.path}/kinokino-\${safeTag}.apk';
+    final path = '${directory.path}/kinokino-${safeTag}.apk';
     final apk = File(path);
 
     Future<bool> isValid(File file) async {
@@ -123,8 +123,8 @@ class AppUpdateService {
     final executable = Platform.resolvedExecutable;
     final installDir = File(executable).parent.path;
     final temp = await getTemporaryDirectory();
-    final zipPath = temp.path + r'\KinoKino-update.zip';
-    final scriptPath = temp.path + r'\kinokino-update.ps1';
+    final zipPath = temp.path + r'\\KinoKino-update.zip';
+    final scriptPath = temp.path + r'\\kinokino-update.ps1';
     await _dio.download(update.downloadUrl, zipPath, options: Options(headers: {'Accept': 'application/octet-stream'}));
     final script = File(scriptPath);
     await script.writeAsString(r'''
