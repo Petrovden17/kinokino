@@ -34,7 +34,7 @@ class AuthService {
         'action': 'track_visit',
         'consent': true,
         'platform': platform,
-        'app_version': '1.0.0+9',
+        'app_version': '1.0.346',
       },
     );
     if (response.status < 200 || response.status >= 300) {
