@@ -148,7 +148,7 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
                   if (activity.isEmpty)
                     const Padding(
                       padding: EdgeInsets.only(top: 6),
-                      child: Text('Сетевые данные ещё не получены. Пользователь должен разрешить сбор аналитики и открыть приложение.',
+                      child: Text('Сетевые данные появятся после первого запуска приложения с авторизованным аккаунтом.',
                         style: TextStyle(color: Colors.white60, fontSize: 12)),
                     ),
                   const Divider(height: 22),
