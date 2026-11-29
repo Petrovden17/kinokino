@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -16,6 +17,7 @@ const String _backgroundUpdateTaskName = 'kinokino.backgroundUpdateCheck';
 @pragma('vm:entry-point')
 void _backgroundCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    DartPluginRegistrant.ensureInitialized();
     try {
       return await BackgroundUpdateTask.run();
     } catch (_) {
