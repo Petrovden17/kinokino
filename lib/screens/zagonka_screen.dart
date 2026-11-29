@@ -191,21 +191,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     return uri.queryParameters.keys.any((key) => adQueryKeys.contains(key.toLowerCase()));
   }
 
-  bool _isAllowedPlayerMainFrameUrl(String? rawUrl) {
-    if (rawUrl == null || rawUrl.isEmpty) return false;
-    final uri = Uri.tryParse(rawUrl);
-    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
-      return false;
-    }
-    final host = uri.host.toLowerCase();
-    // The catalog/bootstrap document may navigate only among our configured
-    // source domains. Video providers are loaded inside iframes, not as a new
-    // top-level page. This stops betting-site popunders and redirect chains.
-    return _playerSourceHosts.any((source) {
-      final domain = source.startsWith('www.') ? source.substring(4) : source;
-      return host == domain || host.endsWith('.$domain');
-    });
-  }
 
   // Android's native interceptor sees subresources loaded by the page and
   // cross-origin player iframes. Keep the callback synchronous and lightweight.
