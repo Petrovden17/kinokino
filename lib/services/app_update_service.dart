@@ -27,7 +27,7 @@ class AppUpdateService {
     if (data is! List) throw const FormatException('GitHub вернул некорректный список релизов.');
 
     final isAndroid = Platform.isAndroid;
-    final tagPattern = isAndroid ? RegExp(r'^build-(\d+)
+    final tagPattern = isAndroid ? RegExp(r'^build-(\d+)$') : RegExp(r'^beta-(\d+)$');
     final assetName = isAndroid ? 'app-release.apk' : 'KinoKino-Beta-Windows-x64.zip';
     Map? latestRelease;
     var latestBuild = -1;
