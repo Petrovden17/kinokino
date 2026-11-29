@@ -27,6 +27,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
   bool _ready = false;
   bool _updatePromptShown = false;
   String? _profileEnsuredForUser;
+  String? _visitRecordedForUser;
   Timer? _updateTimer;
   bool _updateCheckRunning = false;
 
@@ -147,7 +148,16 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
             stream: Supabase.instance.client.auth.onAuthStateChange,
             builder: (context, snapshot) {
               final user = Supabase.instance.client.auth.currentUser;
-              if (user == null) return AuthScreen(tvMode: widget.tvMode);
+              if (user == null) {
+                _visitRecordedForUser = null;
+                return AuthScreen(tvMode: widget.tvMode);
+              }
+              if (_visitRecordedForUser != user.id) {
+                _visitRecordedForUser = user.id;
+                AuthService().recordVisit(
+                  platform: widget.tvMode ? 'Android TV' : defaultTargetPlatform.name,
+                ).catchError((_) { _visitRecordedForUser = null; });
+              }
               if (_profileEnsuredForUser != user.id) {
                 _profileEnsuredForUser = user.id;
                 AuthService().ensureProfile(user.id, user.userMetadata?['display_name'] as String?)
