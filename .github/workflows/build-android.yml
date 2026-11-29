@@ -220,7 +220,7 @@ jobs:
 
           (resources / "apk_file_paths.xml").write_text(
               '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
-              '    <cache-path name="apk_updates" path="apk_updates/" />\n'
+              '    <files-path name="apk_updates" path="apk_updates/" />\n'
               '</paths>\n',
               encoding="utf-8")
 
