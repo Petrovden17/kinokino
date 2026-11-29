@@ -21,7 +21,7 @@ class BackgroundUpdateTask {
 
     if (settings['autoUpdatesEnabled'] == false) return true;
 
-    final intervalHours = (settings['updateIntervalHours'] as num?)?.toInt() ?? 24;
+    final intervalHours = ((settings['updateIntervalHours'] as num?)?.toInt() ?? 24).clamp(1, 24 * 30);
     final lastCheck = prefs.getInt(_lastCheckKey);
     final now = DateTime.now().millisecondsSinceEpoch;
     if (lastCheck != null &&
