@@ -18,23 +18,9 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isSignUp = false;
   bool _busy = false;
   bool _hidePassword = true;
-  bool _analyticsConsent = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadAnalyticsConsent();
-  }
-
-  Future<void> _loadAnalyticsConsent() async {
-    final allowed = await _auth.analyticsConsent();
-    if (mounted) setState(() => _analyticsConsent = allowed);
-  }
-
   Future<void> _continueAsGuest() async {
     setState(() => _busy = true);
     try {
-      await _auth.setAnalyticsConsent(_analyticsConsent);
       await _auth.signInAsGuest();
     } on AuthException catch (e) {
       _message(e.message, error: true);
@@ -63,7 +49,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    await _auth.setAnalyticsConsent(_analyticsConsent);
     setState(() => _busy = true);
     try {
       if (_isSignUp) {
@@ -261,15 +246,6 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: const Text('Забыли пароль?'),
                     ),
                   ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _analyticsConsent,
-                  onChanged: _busy ? null : (value) => setState(() => _analyticsConsent = value ?? false),
-                  title: const Text('Разрешаю сохранять IP и примерное местоположение'),
-                  subtitle: const Text('Страна и город по IP, платформа и время посещения. GPS и точный адрес не используются.'),
-                ),
                 const SizedBox(height: 12),
                 SizedBox(
                   height: tv ? 58 : null,
