@@ -18,6 +18,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isSignUp = false;
   bool _busy = false;
   bool _hidePassword = true;
+  bool _privacyAccepted = false;
 
   @override
   void dispose() {
@@ -36,6 +37,10 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submit() async {
+    if (!_privacyAccepted) {
+      _message('Подтверди ознакомление с политикой конфиденциальности.', error: true);
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
@@ -58,6 +63,50 @@ class _AuthScreenState extends State<AuthScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _signInAsGuest() async {
+    if (!_privacyAccepted) {
+      _message('Подтверди ознакомление с политикой конфиденциальности.', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _auth.signInAsGuest();
+    } on AuthException catch (e) {
+      _message(e.message, error: true);
+    } catch (e) {
+      _message('Не удалось войти как гость: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showPrivacyPolicy() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Политика конфиденциальности'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Для обеспечения соединения, авторизации и защиты от злоупотреблений '
+            'могут обрабатываться IP-адрес и технические сведения о подключении. '
+            'Примерное местоположение может определяться по IP-адресу. '
+            'Такая оценка приблизительна и может быть неточной.\\n\\n'
+            'Приложение не запрашивает доступ к GPS и не получает точные координаты '
+            'устройства.\\n\\n'
+            'При регистрации или входе Supabase также обрабатывает данные учётной '
+            'записи, необходимые для авторизации.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _resetPassword() async {
@@ -234,11 +283,43 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: const Text('Забыли пароль?'),
                     ),
                   ),
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Checkbox(
+                      value: _privacyAccepted,
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _privacyAccepted = value ?? false),
+                    ),
+                    Expanded(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text('Я ознакомился(-ась) с '),
+                          TextButton(
+                            onPressed: _showPrivacyPolicy,
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'политикой конфиденциальности',
+                              style: TextStyle(decoration: TextDecoration.underline),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 SizedBox(
                   height: tv ? 58 : null,
                   child: FilledButton(
-                    onPressed: _busy ? null : _submit,
+                    onPressed: _busy || !_privacyAccepted ? null : _submit,
                     child: _busy
                       ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                       : Text(_isSignUp ? 'Зарегистрироваться' : 'Войти',
@@ -249,6 +330,14 @@ class _AuthScreenState extends State<AuthScreen> {
                   onPressed: _busy ? null : () => setState(() => _isSignUp = !_isSignUp),
                   child: Text(_isSignUp ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация'),
                 ),
+                if (!_isSignUp) ...[
+                  const SizedBox(height: 4),
+                  OutlinedButton.icon(
+                    onPressed: _busy || !_privacyAccepted ? null : _signInAsGuest,
+                    icon: const Icon(Icons.person_outline),
+                    label: const Text('Войти как гость'),
+                  ),
+                ],
               ],
             ),
           ),
