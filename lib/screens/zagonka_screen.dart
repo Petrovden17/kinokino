@@ -388,8 +388,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     if (dx != 0 || dy != 0) {
       setState(() {
         _tvPointerPosition = Offset(
-          (_tvPointerPosition.dx + dx).clamp(0.0, 1.0),
-          (_tvPointerPosition.dy + dy).clamp(0.0, 1.0),
+          (_tvPointerPosition.dx + dx).clamp(0.0, 1.0).toDouble(),
+          (_tvPointerPosition.dy + dy).clamp(0.0, 1.0).toDouble(),
         );
       });
       _revealPlayerControls();
