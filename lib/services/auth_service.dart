@@ -4,7 +4,18 @@ class AuthService {
   SupabaseClient get _client => Supabase.instance.client;
 
   Future<void> signIn({required String email, required String password}) async {
-    await _client.auth.signInWithPassword(email: email.trim(), password: password);
+    final response = await _client.auth.signInWithPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = response.user;
+    if (user != null && user.isAnonymous != true) {
+      await ensureProfile(
+        user.id,
+        user.userMetadata?['display_name'] as String? ??
+            user.email?.split('@').first,
+      );
+    }
   }
 
   Future<void> signInAsGuest() async {
@@ -27,17 +38,26 @@ class AuthService {
       password: password,
       data: {'display_name': displayName.trim()},
     );
-    if (response.session != null && response.user != null) {
-      await ensureProfile(response.user!.id, displayName.trim());
+    final user = response.user;
+    if (user != null && response.session != null) {
+      await ensureProfile(user.id, displayName.trim());
       return true;
     }
+    // When email confirmation is required there is no session yet.
+    // The database auth.users trigger creates the profile immediately.
     return false;
   }
 
   Future<void> ensureProfile(String userId, [String? displayName]) async {
+    final user = _client.auth.currentUser;
+    final email = user?.id == userId && user?.isAnonymous != true
+        ? user?.email
+        : null;
     await _client.from('profiles').upsert({
       'id': userId,
-      if (displayName != null && displayName.isNotEmpty) 'display_name': displayName,
+      if (email != null && email.isNotEmpty) 'email': email,
+      if (displayName != null && displayName.isNotEmpty)
+        'display_name': displayName,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
