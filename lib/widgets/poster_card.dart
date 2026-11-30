@@ -36,7 +36,7 @@ class _PosterCardState extends State<PosterCard> {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: _focused ? Theme.of(context).colorScheme.primary : Colors.transparent,
               width: _focused ? 3 : 0,
@@ -53,7 +53,7 @@ class _PosterCardState extends State<PosterCard> {
           ),
           child: Material(
             color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(9),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               canRequestFocus: true,
@@ -130,14 +130,13 @@ class _PosterCardState extends State<PosterCard> {
                             ),
                             decoration: BoxDecoration(
                               color: Theme.of(context).colorScheme.primary,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
                               kind,
                               style: const TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: .7,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -146,7 +145,7 @@ class _PosterCardState extends State<PosterCard> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+                    padding: const EdgeInsets.fromLTRB(1, 7, 1, 5),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -155,7 +154,7 @@ class _PosterCardState extends State<PosterCard> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                             height: 1.15,
                             fontSize: 13,
                           ),
@@ -165,7 +164,7 @@ class _PosterCardState extends State<PosterCard> {
                           Text(
                             year,
                             style: const TextStyle(
-                              color: AppTheme.aqua,
+                              color: const Color(0xFF168FD0),
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
