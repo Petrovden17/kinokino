@@ -37,9 +37,17 @@ Future<void> main() async {
     );
     final prefs = await SharedPreferences.getInstance();
     final settingsJson = prefs.getString('kinokino_settings_v1');
-    final settings = settingsJson == null
-        ? <String, dynamic>{}
-        : (jsonDecode(settingsJson) as Map<String, dynamic>);
+    var settings = <String, dynamic>{};
+    if (settingsJson != null) {
+      try {
+        final decoded = jsonDecode(settingsJson);
+        if (decoded is Map) {
+          settings = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {
+        // A damaged settings cache must never prevent Android from starting.
+      }
+    }
     if (settings['notificationsEnabled'] != false &&
         prefs.getBool('kinokino_notification_permission_requested') != true) {
       await notifications
