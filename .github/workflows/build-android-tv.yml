@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - 'fix/app-release1-guest-privacy-exact346'
     paths:
       - ".github/workflows/build-android-tv.yml"
       - "pubspec.yaml"
@@ -119,7 +120,7 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Build Android TV APK
-        run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=KINO_TV_MODE=true
 
       - name: Upload Android TV APK
         if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
