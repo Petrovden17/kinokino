@@ -195,11 +195,30 @@ jobs:
           grep -q "arm64-v8a" /tmp/tv-badging.txt
           grep -q "armeabi-v7a" /tmp/tv-badging.txt
 
-      - name: Upload Android TV APK
-        if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
+      - name: Package Android TV application as ZIP
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-tv-release.apk dist/KinoKino-TV.apk
+          cat > dist/INSTALL.txt <<'EOF'
+          KinoKino TV — Android TV
+
+          1. Extract this ZIP archive.
+          2. Open KinoKino-TV.apk on your Android TV device.
+          3. Allow installation from this file manager/browser if prompted.
+          4. Install the application.
+
+          Package: com.osirisvectory.kinokino.tv
+          Minimum Android version: Android 7.0 (API 24).
+          EOF
+          (cd dist && zip -9 KinoKino-TV.zip KinoKino-TV.apk INSTALL.txt)
+          test -s dist/KinoKino-TV.zip
+          unzip -l dist/KinoKino-TV.zip
+
+      - name: Upload Android TV ZIP package
+        if: always() && hashFiles('dist/KinoKino-TV.zip') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: KinoKino-TV-APK
-          path: build/app/outputs/flutter-apk/app-tv-release.apk
+          name: KinoKino-TV-ZIP
+          path: dist/KinoKino-TV.zip
           if-no-files-found: error
           retention-days: 30
