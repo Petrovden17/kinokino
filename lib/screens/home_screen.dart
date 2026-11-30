@@ -641,6 +641,30 @@ class _HomeScreenState extends State<HomeScreen> {
       child: TextField(controller: _search, textInputAction: TextInputAction.search, onSubmitted: _searchMedia,
         decoration: InputDecoration(hintText: 'Введите название фильма...', prefixIcon: const Icon(Icons.search),
           suffixIcon: IconButton(onPressed: () { _search.clear(); _loadTrending(); }, icon: const Icon(Icons.close)))))),
+    SliverToBoxAdapter(child: FutureBuilder<List<Map<String, Object?>>>(
+      future: LocalDatabase.history(),
+      builder: (context, snap) {
+        final rows = snap.data ?? const <Map<String, Object?>>[];
+        if (rows.isEmpty) return const SizedBox.shrink();
+        final recent = rows.take(8).map((row) => MediaItem(
+          id: (row['id'] as num?)?.toInt() ?? 0,
+          title: row['title'] as String? ?? 'Без названия',
+          posterPath: row['poster_path'] as String?,
+          mediaType: row['media_type'] as String? ?? 'movie',
+        )).where((item) => item.id > 0).toList();
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _heading('Недавно открывали'),
+          SizedBox(height: 245, child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            scrollDirection: Axis.horizontal,
+            itemCount: recent.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (_, i) => SizedBox(width: 116,
+              child: PosterCard(item: recent[i], onTap: () => _open(recent[i]))),
+          )),
+        ]);
+      },
+    )),
     SliverToBoxAdapter(child: _heading('Быстрые жанры')),
     SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Wrap(spacing: 8, runSpacing: 8,
       children: [
@@ -652,31 +676,49 @@ class _HomeScreenState extends State<HomeScreen> {
     _grid(),
   ]);
 
-  Widget _favoritesPage() => CustomScrollView(slivers: [
-    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(18, 20, 18, 12),
-      child: Text('Избранное', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)))),
-    SliverToBoxAdapter(child: FutureBuilder<List<Map<String, Object?>>>(
-      future: LocalDatabase.favorites(),
-      builder: (context, snap) {
-        if (!snap.hasData) return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
-        final rows = snap.data!;
-        if (rows.isEmpty) return const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('Здесь пока пусто. Добавляй фильмы в избранное.')));
-        return Column(children: rows.map((row) {
-          final poster = row['poster_path'] as String?;
-          final item = MediaItem(id: (row['id'] as num?)?.toInt() ?? 0,
-            title: row['title'] as String? ?? 'Без названия', posterPath: poster,
-            mediaType: row['media_type'] as String? ?? 'movie');
-          return ListTile(onTap: () => _open(item), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 52, height: 70,
-              child: poster == null ? const ColoredBox(color: Color(0xFF202124), child: Icon(Icons.movie))
-                : CachedNetworkImage(imageUrl: 'https://image.tmdb.org/t/p/w185${poster}', fit: BoxFit.cover))),
-            title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(item.mediaType == 'tv' ? 'Сериал' : 'Фильм'),
-            trailing: const Icon(Icons.chevron_right));
-        }).toList());
-      },
-    )),
-  ]);
+  Widget _favoritesPage() {
+    Widget shelf(String title, Future<List<Map<String, Object?>>> future) =>
+      FutureBuilder<List<Map<String, Object?>>>(
+        future: future,
+        builder: (context, snap) {
+          if (!snap.hasData) return const SizedBox(height: 170,
+            child: Center(child: CircularProgressIndicator()));
+          final rows = snap.data!;
+          if (rows.isEmpty) return const SizedBox.shrink();
+          final items = rows.map((row) => MediaItem(
+            id: (row['id'] as num?)?.toInt() ?? 0,
+            title: row['title'] as String? ?? 'Без названия',
+            posterPath: row['poster_path'] as String?,
+            mediaType: row['media_type'] as String? ?? 'movie',
+          )).where((item) => item.id > 0).toList();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
+              child: Row(children: [
+                Expanded(child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                Icon(Icons.arrow_forward, color: Colors.white.withValues(alpha: .85)),
+              ])),
+            SizedBox(height: 245, child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              scrollDirection: Axis.horizontal,
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (_, i) => SizedBox(width: 116,
+                child: PosterCard(item: items[i], onTap: () => _open(items[i]))),
+            )),
+          ]);
+        },
+      );
+    return CustomScrollView(slivers: [
+      const SliverToBoxAdapter(child: Padding(
+        padding: EdgeInsets.fromLTRB(18, 22, 18, 2),
+        child: Text('Моё', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+      )),
+      SliverToBoxAdapter(child: shelf('Избранное', LocalDatabase.favorites())),
+      SliverToBoxAdapter(child: shelf('Просмотренное', LocalDatabase.history())),
+      SliverToBoxAdapter(child: shelf('Мои оценки', LocalDatabase.ratings())),
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+    ]);
+  }
 
   Widget _profilePage() {
     final profile = widget.profileService.activeProfile;
