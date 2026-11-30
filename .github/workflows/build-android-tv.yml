@@ -94,6 +94,61 @@ jobs:
           """, encoding="utf-8")
           PY
 
+      - name: Configure Android TV runtime requirements and Java API desugaring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("android/app/build.gradle.kts")
+          source = gradle.read_text(encoding="utf-8")
+
+          source, min_count = re.subn(
+              r'minSdk\\s*=\\s*(?:flutter\\.minSdkVersion|[0-9]+)',
+              'minSdk = 21',
+              source,
+              count=1,
+          )
+          if min_count != 1:
+              raise SystemExit("Could not set Android TV minSdk to 21 (Android 5.0+; includes Android 9+)")
+
+          compile_match = re.search(r"(?m)^    compileOptions\\s*\\{", source)
+          if compile_match:
+              open_brace = source.find("{", compile_match.start())
+              depth = 0
+              close_brace = None
+              for index in range(open_brace, len(source)):
+                  if source[index] == "{":
+                      depth += 1
+                  elif source[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          close_brace = index
+                          break
+              if close_brace is None:
+                  raise SystemExit("Could not locate compileOptions block")
+              block = source[compile_match.start():close_brace]
+              if "isCoreLibraryDesugaringEnabled" not in block:
+                  source = source[:close_brace] + "        isCoreLibraryDesugaringEnabled = true\\n" + source[close_brace:]
+          else:
+              marker = "    buildTypes {"
+              if marker not in source:
+                  raise SystemExit("Could not find buildTypes block to add compileOptions")
+              source = source.replace(
+                  marker,
+                  "    compileOptions {\\n        sourceCompatibility = JavaVersion.VERSION_17\\n        targetCompatibility = JavaVersion.VERSION_17\\n        isCoreLibraryDesugaringEnabled = true\\n    }\\n\\n" + marker,
+                  1,
+              )
+
+          if "coreLibraryDesugaring(" not in source:
+              source += "\\ndependencies {\\n    coreLibraryDesugaring(\\\"com.android.tools:desugar_jdk_libs:2.1.4\\\")\\n}\\n"
+
+          gradle.write_text(source, encoding="utf-8")
+          print("Configured Android TV minSdk=21 and Java API desugaring")
+          PY
+
+          grep -nE 'minSdk|isCoreLibraryDesugaringEnabled|desugar_jdk_libs' android/app/build.gradle.kts
+
       - name: Configure persistent Android signing key
         uses: actions/cache@v4
         with:
