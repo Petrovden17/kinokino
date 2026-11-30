@@ -577,7 +577,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               CircleAvatar(
                 radius: 17, backgroundColor: const Color(0xFF6422B8),
-                child: Text((widget.profileService.activeProfile?.name ?? 'K').characters.first.toUpperCase(),
+                child: Text(((widget.profileService.activeProfile?.name ?? 'K').isEmpty ? 'K' : (widget.profileService.activeProfile?.name ?? 'K').substring(0, 1).toUpperCase()),
                   style: const TextStyle(fontWeight: FontWeight.w800)),
               ),
             ]),
@@ -829,7 +829,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 labelType: NavigationRailLabelType.all,
                 backgroundColor: const Color(0xFF10111B),
                 indicatorColor: const Color(0x33FF6B2C),
-                minWidth: 92,
+                minWidth: 132,
                 destinations: [for (var i = 0; i < names.length; i++) NavigationRailDestination(
                   icon: Icon(icons[i], size: 25),
                   selectedIcon: Icon(icons[i], color: const Color(0xFFFF6B2C), size: 26),
