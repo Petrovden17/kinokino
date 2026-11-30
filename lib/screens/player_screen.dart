@@ -268,7 +268,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       style: IconButton.styleFrom(
         backgroundColor: Colors.black54,
         shape: const CircleBorder(),
-        focusColor: widget.tvMode ? const Color(0x99FFD21F) : null,
+        focusColor: widget.tvMode ? Theme.of(context).colorScheme.primary.withValues(alpha: .35) : null,
       ),
       icon: Icon(icon),
     );
