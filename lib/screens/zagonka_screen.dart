@@ -243,7 +243,15 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     // Catch affiliate/redirect hosts whose names explicitly identify betting.
     final labels = host.split('.');
     return labels.any((label) =>
-        RegExp(r'^(bet|bets|casino|bookmaker|sportsbook|gambling|pari|paribet|1xbet|mostbet|melbet)
+        RegExp(r'^(bet|bets|casino|bookmaker|sportsbook|gambling|pari|paribet|1xbet|mostbet|melbet)$')
+            .hasMatch(label));
+  }
+
+  WebResourceResponse? _interceptAdResource(
+    InAppWebViewController controller,
+    WebResourceRequest request,
+  ) {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
 
     final rawUrl = request.url.toString();
     final sourceUrl = _sourceUrlByController[controller] ?? _pageUrl.toString();
