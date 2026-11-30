@@ -928,10 +928,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 // WebView window. Attach that window here instead of rejecting it:
                 // rejecting it leaves the user with a black screen after "Play".
                 // The ad URL checks below still reject known advertising hosts.
-                onCreateWindow: (_, action) async {
+                onCreateWindow: (controller, action) async {
                   if (!mounted) return false;
                   final popupUrl = action.request.url?.toString();
-                  final popupSource = _sourceUrlByController[_bootstrapController] ?? _pageUrl.toString();
+                  final popupSource = _sourceUrlByController[controller] ?? _pageUrl.toString();
                   final popupBlockedByList = popupUrl != null &&
                       AdFilterEngine.instance.shouldBlock(
                         rawUrl: popupUrl,
