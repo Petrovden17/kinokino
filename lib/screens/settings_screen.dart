@@ -310,9 +310,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: _value.betaUpdatesEnabled,
             onChanged: _betaInstalling ? null : _toggleBetaUpdates,
           ),
-          if (_value.betaUpdatesEnabled) ...[
-            const SizedBox(height: 6),
-            Text(_betaLoading
+          const SizedBox(height: 6),
+          const Text(
+            'Список опубликованных бета-версий доступен всем. Переключатель выше управляет получением бета-обновлений.',
+            style: TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Text(_betaLoading
                 ? 'Загружаем список тестовых сборок…'
                 : _betaReleases.isEmpty
                     ? 'Нет опубликованных тестовых сборок для вашей платформы.'
@@ -374,7 +378,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: Text(_betaInstalling ? 'Устанавливаем…' : 'Установить выбранную версию'),
               ),
             ]),
-          ],
         ]),
       ),
     );
