@@ -11,6 +11,7 @@ class BetaReleaseService {
       'Accept': 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'KinoKino-App',
+      'Cache-Control': 'no-cache',
     },
   ));
 
@@ -29,16 +30,25 @@ class BetaReleaseService {
     final assetName = isAndroid
         ? 'app-release.apk'
         : 'KinoKino-Beta-Windows-x64.zip';
-    final response = await _dio.get(
-      '/releases',
-      queryParameters: {'per_page': 100},
-    );
-    if (response.data is! List) {
-      throw const FormatException('GitHub вернул некорректный список релизов.');
+    // Draft releases can occupy the first page because GitHub orders by creation
+    // date, not publication date. Read all pages so newer published betas are
+    // not hidden behind old draft releases.
+    final rawReleases = <dynamic>[];
+    for (var page = 1; page <= 5; page++) {
+      final response = await _dio.get(
+        '/releases',
+        queryParameters: {'per_page': 100, 'page': page},
+      );
+      if (response.data is! List) {
+        throw const FormatException('GitHub вернул некорректный список релизов.');
+      }
+      final batch = response.data as List;
+      rawReleases.addAll(batch);
+      if (batch.length < 100) break;
     }
 
     final releases = <Map<String, dynamic>>[];
-    for (final value in response.data as List) {
+    for (final value in rawReleases) {
       if (value is! Map || value['draft'] == true || value['prerelease'] != true) {
         continue;
       }
