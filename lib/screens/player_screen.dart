@@ -37,6 +37,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String _activeAudioLanguage = 'auto';
   bool _changingAudio = false;
   double? _scrubMs;
+  double _doubleTapX = 0;
 
   ArchiveVideoVariant? _preferredVariant(List<ArchiveVideoVariant> variants, String preference) {
     if (variants.isEmpty || preference == 'auto') return null;
@@ -474,6 +475,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: _revealControls,
+                        onDoubleTapDown: (details) => _doubleTapX = details.localPosition.dx,
+                        onDoubleTap: () {
+                          final width = MediaQuery.sizeOf(context).width;
+                          _seek(Duration(seconds: _doubleTapX < width / 2 ? -10 : 10));
+                          _revealControls();
+                        },
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
@@ -533,8 +540,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                       colors: [Colors.black87, Colors.transparent]),
                                   ),
                                   child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
-                                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                    padding: const EdgeInsets.fromLTRB(12, 24, 12, 14),
+                                    child: Container(
+                                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xCC11121B),
+                                        borderRadius: BorderRadius.circular(22),
+                                        border: Border.all(color: Colors.white.withValues(alpha: .10)),
+                                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 22, offset: const Offset(0, 8))],
+                                      ),
+                                      child: Column(mainAxisSize: MainAxisSize.min, children: [
                                       SliderTheme(
                                         data: SliderTheme.of(context).copyWith(
                                           trackHeight: 4,
@@ -571,7 +586,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           const Spacer(),
                                           Text(_time(duration), style: const TextStyle(color: Colors.white70)),
                                         ]),
-                                    ]),
+                                      ]),
+                                    ),
                                   ),
                                 ),
                               ),
