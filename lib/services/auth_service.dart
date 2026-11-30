@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
@@ -37,7 +38,9 @@ class AuthService {
       email: email.trim(),
       password: password,
       data: {'display_name': displayName.trim()},
-      emailRedirectTo: 'kinokino://auth-callback',
+      emailRedirectTo: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? 'kinokino://auth-callback'
+          : null,
     );
     final user = response.user;
     if (user != null && response.session != null) {
