@@ -40,6 +40,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _playerControlsVisible = false;
   Timer? _playerControlsTimer;
   Timer? _connectionTimer;
+  bool _sourceSwitchInProgress = false;
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
   String? _error;
@@ -116,7 +117,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
 
   Future<void> _tryNextPlayerSource(String reason) async {
-    if (!mounted) return;
+    if (!mounted || _sourceSwitchInProgress) return;
+    _sourceSwitchInProgress = true;
     _connectionTimer?.cancel();
     _playerCheckToken++;
     final nextIndex = _sourceAttemptIndex + 1;
@@ -127,6 +129,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         _playerLoading = false;
         _error = 'На доступных источниках плеер не найден. Попробуй позже.';
       });
+      _sourceSwitchInProgress = false;
       return;
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
@@ -137,9 +140,16 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _playerLoading = false;
       _error = null;
     });
-    await _bootstrapController?.loadUrl(
-      urlRequest: URLRequest(url: _urlForSource(nextIndex)),
-    );
+    try {
+      await _bootstrapController?.loadUrl(
+        urlRequest: URLRequest(url: _urlForSource(nextIndex)),
+      );
+    } catch (e) {
+      debugPrint('[KinoKino] failed to load next player source: $e');
+      if (mounted) setState(() => _error = 'Не удалось переключить источник плеера.');
+    } finally {
+      _sourceSwitchInProgress = false;
+    }
   }
 
   void _schedulePlayerCheck(InAppWebViewController controller, Duration delay) {
@@ -934,7 +944,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
                   onReceivedHttpError: (_, request, response) {
                     debugPrint('[KinoKino bootstrap] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}');
-                    if (request.isForMainFrame == true && response.statusCode >= 400 && mounted) {
+                    if (request.isForMainFrame == true && (response.statusCode ?? 0) >= 400 && mounted) {
                       Future<void>.microtask(
                         () => _tryNextPlayerSource('HTTP ${response.statusCode}'),
                       );
