@@ -102,14 +102,17 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
 
       final prefs = await SharedPreferences.getInstance();
       const promptedKey = 'kinokino_last_prompted_beta_tag';
-      if (prefs.getString(promptedKey) == tag) return false;
-      await prefs.setString(promptedKey, tag);
+      if (!mounted || prefs.getString(promptedKey) == tag) return false;
 
       final asset = release['beta_asset'];
       final url = asset is Map
           ? (asset['browser_download_url'] ?? '').toString()
           : '';
-      if (url.isEmpty) return false;
+      // Do not remember a release until its APK URL is verified; otherwise a
+      // temporarily incomplete GitHub response can hide this beta forever.
+      if (url.isEmpty || !mounted) return false;
+      await prefs.setString(promptedKey, tag);
+      if (!mounted) return false;
 
       _betaPromptShown = true;
       final update = AppUpdateInfo(
