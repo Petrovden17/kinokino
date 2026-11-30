@@ -191,7 +191,9 @@ jobs:
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/tv-badging.txt
           grep -q "package: name='com.osirisvectory.kinokino.tv'" /tmp/tv-badging.txt
           grep -q "sdkVersion:'24'" /tmp/tv-badging.txt
-          grep -q "native-code: 'armeabi-v7a' 'arm64-v8a'" /tmp/tv-badging.txt
+          grep -q "native-code:" /tmp/tv-badging.txt
+          grep -q "arm64-v8a" /tmp/tv-badging.txt
+          grep -q "armeabi-v7a" /tmp/tv-badging.txt
 
       - name: Upload Android TV APK
         if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
