@@ -66,45 +66,118 @@ class AppUpdateService {
     if (!Platform.isAndroid) {
       throw UnsupportedError('Загрузка APK доступна только на Android.');
     }
-    // Keep verified APKs in app support storage: Android may clear the temporary cache.
+
+    // Keep the APK and partial download in persistent app storage. A failed
+    // connection or an app being backgrounded must not discard received bytes.
     final support = await getApplicationSupportDirectory();
     final directory = Directory('${support.path}/apk_updates');
     await directory.create(recursive: true);
     final safeTag = update.tag.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final path = '${directory.path}/kinokino-${safeTag}.apk';
     final apk = File(path);
+    final partial = File('$path.part');
 
     Future<bool> isValid(File file) async {
       if (!await file.exists() || await file.length() < 1024 * 1024) return false;
       final handle = await file.open();
       try {
         final signature = await handle.read(4);
-        return signature.length == 4 && signature[0] == 0x50 && signature[1] == 0x4b;
+        return signature.length == 4 &&
+            signature[0] == 0x50 && signature[1] == 0x4b;
       } finally {
         await handle.close();
       }
     }
 
-    // Reuse a complete APK after app restarts or a failed installer launch.
     if (await isValid(apk)) return path;
 
-    final partial = File('$path.part');
-    await partial.delete().catchError((_) => partial);
-    try {
-      await _dio.download(update.downloadUrl, partial.path,
-        onReceiveProgress: onProgress, deleteOnError: true,
-        options: Options(headers: const {'Accept': 'application/octet-stream'}));
-      if (!await isValid(partial)) {
-        throw StateError('Скачанный APK повреждён или слишком мал.');
+    final client = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(minutes: 10),
+      sendTimeout: const Duration(seconds: 30),
+      followRedirects: true,
+      headers: const {
+        'Accept': 'application/octet-stream',
+        'User-Agent': 'KinoKino-App',
+        'Cache-Control': 'no-cache',
+      },
+    ));
+
+    Object? lastError;
+    // Resume using HTTP Range. Retry transient disconnects without deleting
+    // the .part file, including the common "connection closed" error.
+    for (var attempt = 0; attempt < 6; attempt++) {
+      RandomAccessFile? output;
+      try {
+        var offset = await partial.exists() ? await partial.length() : 0;
+        final response = await client.get<ResponseBody>(
+          update.downloadUrl,
+          options: Options(
+            responseType: ResponseType.stream,
+            headers: offset > 0 ? {'Range': 'bytes=$offset-'} : const {},
+            validateStatus: (status) => status == 200 || status == 206 || status == 416,
+          ),
+        );
+
+        final status = response.statusCode ?? 0;
+        if (status == 416) {
+          if (await isValid(partial)) {
+            if (await apk.exists()) await apk.delete();
+            return (await partial.rename(path)).path;
+          }
+          await partial.delete().catchError((_) => partial);
+          lastError = StateError('Сервер отклонил продолжение загрузки. Начинаем заново.');
+          continue;
+        }
+
+        // Some CDN endpoints ignore Range and return the whole file (200).
+        // In that case restart from byte zero rather than corrupting the APK.
+        if (offset > 0 && status == 200) {
+          await response.data!.stream.drain<void>();
+          await partial.delete().catchError((_) => partial);
+          offset = 0;
+          lastError = StateError('Сервер начал загрузку заново.');
+          continue;
+        }
+
+        final contentLength = int.tryParse(
+          response.headers.value(Headers.contentLengthHeader) ?? '',
+        ) ?? -1;
+        final total = contentLength > 0 ? offset + contentLength : -1;
+        output = await partial.open(mode: offset > 0 ? FileMode.append : FileMode.write);
+        var received = offset;
+        onProgress?.call(received, total);
+
+        await for (final chunk in response.data!.stream) {
+          await output.writeFrom(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+        await output.flush();
+        await output.close();
+        output = null;
+
+        if (!await isValid(partial)) {
+          throw StateError('Загрузка завершилась неполностью. Сохранили полученные данные для продолжения.');
+        }
+        if (await apk.exists()) await apk.delete();
+        return (await partial.rename(path)).path;
+      } catch (error) {
+        lastError = error;
+        try {
+          await output?.close();
+        } catch (_) {}
+        if (attempt < 5) {
+          await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+        }
       }
-      // Replace the final file only after the new download has passed validation.
-      if (await apk.exists()) await apk.delete();
-      final completed = await partial.rename(path);
-      return completed.path;
-    } catch (_) {
-      await partial.delete().catchError((_) => partial);
-      rethrow;
     }
+
+    // Leave the partial file in place. The next attempt can continue from
+    // its current length instead of downloading the APK from the beginning.
+    throw StateError(
+      'Соединение прервалось. Полученная часть APK сохранена; повторная попытка продолжит загрузку. Подробности: ${lastError is DioException ? lastError.message : lastError}',
+    );
   }
 
   Future<bool> installAndroidApk(String path) async {
