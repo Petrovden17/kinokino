@@ -104,7 +104,7 @@ jobs:
           source = gradle.read_text(encoding="utf-8")
 
           source, min_count = re.subn(
-              r'minSdk\\s*=\\s*(?:flutter\\.minSdkVersion|[0-9]+)',
+              r'minSdk\s*=\s*(?:flutter\.minSdkVersion|[0-9]+)',
               'minSdk = 21',
               source,
               count=1,
@@ -112,7 +112,7 @@ jobs:
           if min_count != 1:
               raise SystemExit("Could not set Android TV minSdk to 21 (Android 5.0+; includes Android 9+)")
 
-          compile_match = re.search(r"(?m)^    compileOptions\\s*\\{", source)
+          compile_match = re.search(r"(?m)^    compileOptions\s*\{", source)
           if compile_match:
               open_brace = source.find("{", compile_match.start())
               depth = 0
@@ -129,19 +129,23 @@ jobs:
                   raise SystemExit("Could not locate compileOptions block")
               block = source[compile_match.start():close_brace]
               if "isCoreLibraryDesugaringEnabled" not in block:
-                  source = source[:close_brace] + "        isCoreLibraryDesugaringEnabled = true\\n" + source[close_brace:]
+                  source = source[:close_brace] + "        isCoreLibraryDesugaringEnabled = true\n" + source[close_brace:]
           else:
               marker = "    buildTypes {"
               if marker not in source:
                   raise SystemExit("Could not find buildTypes block to add compileOptions")
               source = source.replace(
                   marker,
-                  "    compileOptions {\\n        sourceCompatibility = JavaVersion.VERSION_17\\n        targetCompatibility = JavaVersion.VERSION_17\\n        isCoreLibraryDesugaringEnabled = true\\n    }\\n\\n" + marker,
+                  "    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n        isCoreLibraryDesugaringEnabled = true\n    }\n\n" + marker,
                   1,
               )
 
           if "coreLibraryDesugaring(" not in source:
-              source += "\\ndependencies {\\n    coreLibraryDesugaring(\\\"com.android.tools:desugar_jdk_libs:2.1.4\\\")\\n}\\n"
+              source += """
+          dependencies {
+              coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+          }
+          """
 
           gradle.write_text(source, encoding="utf-8")
           print("Configured Android TV minSdk=21 and Java API desugaring")
