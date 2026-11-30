@@ -66,6 +66,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   Future<void> _login(UserProfile profile) async {
+    if (profile.isPrimary) {
+      await widget.service.selectProfile(profile.id);
+      if (mounted) setState(() => _message = 'Основной профиль аккаунта активен.');
+      return;
+    }
     final password = TextEditingController();
     final pin = TextEditingController();
     final result = await showDialog<String>(
@@ -138,7 +143,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             Card(child: ListTile(
               leading: CircleAvatar(child: Icon(profile.isChild ? Icons.child_care : Icons.person)),
               title: Text(profile.name),
-              subtitle: Text(profile.isChild ? 'Детский профиль · защищён PIN' : 'Обычный профиль'),
+              subtitle: Text(profile.isPrimary ? 'Основной профиль аккаунта' : (profile.isChild ? 'Детский профиль · защищён PIN' : 'Дополнительный профиль')),
               trailing: activeId == profile.id
                 ? const Chip(label: Text('Активен'))
                 : const Icon(Icons.chevron_right),
