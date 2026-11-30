@@ -332,20 +332,37 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           ? <MediaItem>[]
           : await _loadGenreRelated(genreIds, failures: failures);
 
-      // Last resort: a popular released catalogue list ensures the related
-      // shelves are not blank when TMDB has no per-title recommendations.
+      // Last resort: query several independent catalogue endpoints. Some
+      // TMDB proxy deployments do not expose discover/recommendations for every
+      // media type, while the popular endpoint is also used by the main catalogue.
       if (fallback.isEmpty) {
-        try {
-          fallback = await _tmdb.discover(
+        final fallbackRequests = await Future.wait<List<MediaItem>>([
+          _tmdb.popular(type: _type).timeout(const Duration(seconds: 18)).catchError((e) {
+            failures.add('Популярное: ${_relatedErrorText(e)}');
+            debugPrint('[KinoKino][TMDB] popular related fallback failed: $e');
+            return <MediaItem>[];
+          }),
+          _tmdb.discover(
             type: _type,
             sortBy: 'popularity.desc',
             requireRussianTitle: false,
             requireConfirmedRelease: false,
-          ).timeout(const Duration(seconds: 18));
-        } catch (e) {
-          failures.add('Запасной поиск: ${_relatedErrorText(e)}');
-          debugPrint('[KinoKino][TMDB] popular related fallback failed: $e');
+          ).timeout(const Duration(seconds: 18)).catchError((e) {
+            failures.add('Запасной поиск: ${_relatedErrorText(e)}');
+            debugPrint('[KinoKino][TMDB] discover related fallback failed: $e');
+            return <MediaItem>[];
+          }),
+        ]);
+        final byId = <String, MediaItem>{};
+        for (final rows in fallbackRequests) {
+          for (final item in rows) {
+            if (item.id > 0 && item.id != widget.item.id) {
+              byId.putIfAbsent('${item.mediaType}:${item.id}', () => item);
+            }
+          }
         }
+        fallback = byId.values.toList()
+          ..sort((a, b) => b.popularity.compareTo(a.popularity));
       }
 
       if (recommendations.isEmpty) {
