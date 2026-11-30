@@ -18,14 +18,19 @@ class LocalDatabase {
     'mediaType': mediaType,
   };
 
-  static Map<String, Object?> _libraryRow(Map<String, dynamic> row, {String? ratingField, String? dateField}) {
+  static Map<String, Object?> _libraryRow(
+    Map<String, dynamic> row, {
+    String? ratingField,
+    String? dateField,
+    bool isFavorite = false,
+  }) {
     final media = Map<String, dynamic>.from(row['media'] as Map? ?? const {});
     return {
       'id': row['media_id'],
       'title': media['title'] ?? 'Без названия',
       'poster_path': media['posterPath'],
       'media_type': row['media_type'] ?? 'movie',
-      'is_favorite': ratingField == null ? 1 : 0,
+      'is_favorite': isFavorite ? 1 : 0,
       'user_rating': ratingField == null ? null : row[ratingField],
       'last_opened': dateField == null ? null : row[dateField],
     };
@@ -76,7 +81,10 @@ class LocalDatabase {
   static Future<List<Map<String, Object?>>> favorites() async {
     final rows = await _client.from('favorites').select()
       .eq('user_id', _userId).order('created_at', ascending: false);
-    return (rows as List).map((e) => _libraryRow(Map<String, dynamic>.from(e as Map))).toList();
+    return (rows as List).map((e) => _libraryRow(
+      Map<String, dynamic>.from(e as Map),
+      isFavorite: true,
+    )).toList();
   }
 
   static Future<List<Map<String, Object?>>> history() async {
