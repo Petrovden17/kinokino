@@ -31,6 +31,8 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   bool _betaPromptShown = false;
   bool _betaCheckAttempted = false;
   String? _profileEnsuredForUser;
+  String? _localProfileEnsuredForUser;
+  String? _localProfileReadyForUser;
   Timer? _updateTimer;
   bool _updateCheckRunning = false;
 
@@ -267,7 +269,19 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
                 AuthService().ensureProfile(user.id, user.userMetadata?['display_name'] as String?)
                   .catchError((_) { _profileEnsuredForUser = null; });
               }
-              return _ready
+              if (_localProfileEnsuredForUser != user.id) {
+                _localProfileEnsuredForUser = user.id;
+                _profiles.ensurePrimaryProfile(
+                  user.id,
+                  (user.userMetadata?['display_name'] as String?) ?? user.email?.split('@').first ?? 'Мой профиль',
+                ).then((_) {
+                  _localProfileReadyForUser = user.id;
+                  if (mounted) setState(() {});
+                }).catchError((_) {
+                  _localProfileEnsuredForUser = null;
+                });
+              }
+              return _ready && _localProfileReadyForUser == user.id
                 ? HomeScreen(profileService: _profiles, settingsService: _settings)
                 : const Scaffold(body: Center(child: CircularProgressIndicator()));
             },
