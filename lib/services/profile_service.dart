@@ -39,6 +39,34 @@ class ProfileService {
     }
   }
 
+  /// Ensures every signed-in account has one default profile without a password prompt.
+  /// The account UUID makes the operation idempotent across app launches.
+  Future<void> ensurePrimaryProfile(String accountId, String name) async {
+    final id = 'primary-$accountId';
+    final existing = _byId(id);
+    if (existing != null) {
+      await selectProfile(id);
+      return;
+    }
+    final salt = _randomSalt();
+    final recoverySalt = _randomSalt();
+    final internalSecret = _newRecoveryCode();
+    final recoverySecret = _newRecoveryCode();
+    final profile = UserProfile(
+      id: id,
+      name: name.trim().isEmpty ? 'Мой профиль' : name.trim(),
+      isChild: false,
+      passwordSalt: salt,
+      passwordHash: _hash(internalSecret, salt),
+      recoverySalt: recoverySalt,
+      recoveryHash: _hash(_normalizeRecovery(recoverySecret), recoverySalt),
+      isPrimary: true,
+    );
+    _profiles.insert(0, profile);
+    await _save();
+    await selectProfile(id);
+  }
+
   Future<String> createProfile({
     required String name, required String password,
     required bool isChild, String? pin,
