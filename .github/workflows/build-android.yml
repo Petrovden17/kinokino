@@ -216,6 +216,21 @@ jobs:
           '''
           if "androidx.core.content.FileProvider" not in content:
               content = content.replace("    </application>", provider + "    </application>", 1)
+
+          # Route Supabase email-confirmation callbacks back into the installed app.
+          deep_link_filter = """            <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="kinokino" android:host="auth-callback" />
+                  </intent-filter>
+          """
+          activity_start = content.find("<activity")
+          activity_end = content.find("</activity>", activity_start)
+          if activity_start < 0 or activity_end < 0:
+              raise SystemExit("Could not locate the Android Flutter activity for auth deep links")
+          if 'android:scheme="kinokino"' not in content:
+              content = content[:activity_end] + deep_link_filter + content[activity_end:]
           manifest.write_text(content, encoding="utf-8")
 
           (resources / "apk_file_paths.xml").write_text(
