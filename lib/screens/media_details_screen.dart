@@ -880,10 +880,12 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => WillPopScope(
-        onWillPop: () async {
-          cancelToken.cancel('Пользователь вернулся назад');
-          return true;
+      builder: (dialogContext) => PopScope<Object?>(
+        canPop: true,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) {
+            cancelToken.cancel('Пользователь вернулся назад');
+          }
         },
         child: AlertDialog(
         content: const Row(children: [
