@@ -311,7 +311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const Text('Выбери акцентный цвет для кнопок, выделений и элементов интерфейса.'),
       const SizedBox(height: 12),
       Wrap(spacing: 12, runSpacing: 12, children: [
-        _colorChoice(const Color(0xFFFF765E), 'Коралловый'),
+        _colorChoice(const Color(0xFFFF6B2C), 'Оранжевый'),
         _colorChoice(const Color(0xFF5B9BFF), 'Синий'),
         _colorChoice(const Color(0xFF9B7BFF), 'Фиолетовый'),
         _colorChoice(const Color(0xFF35C99A), 'Изумрудный'),
