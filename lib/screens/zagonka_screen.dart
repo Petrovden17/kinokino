@@ -37,6 +37,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _playerWindowOpened = false;
   int? _playerWindowId;
   bool _isFullscreen = false;
+  static const bool _tvRemotePointerEnabled = bool.fromEnvironment('KINO_TV_MODE', defaultValue: false);
+  Offset _tvPointerPosition = const Offset(0.5, 0.5);
+  InAppWebViewController? _playerWindowController;
   bool _playerControlsVisible = false;
   Timer? _playerControlsTimer;
   Timer? _connectionTimer;
@@ -369,6 +372,93 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         useShouldInterceptRequest: defaultTargetPlatform == TargetPlatform.android,
         contentBlockers: _adContentBlockers,
       );
+
+  KeyEventResult _handleTvRemoteKey(FocusNode node, KeyEvent event) {
+    if (!_tvRemotePointerEnabled || (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    const step = 0.018; // Half-speed cursor movement for precise TV remote control.
+    final key = event.logicalKey;
+    var dx = 0.0;
+    var dy = 0.0;
+    if (key == LogicalKeyboardKey.arrowLeft) dx = -step;
+    if (key == LogicalKeyboardKey.arrowRight) dx = step;
+    if (key == LogicalKeyboardKey.arrowUp) dy = -step;
+    if (key == LogicalKeyboardKey.arrowDown) dy = step;
+    if (dx != 0 || dy != 0) {
+      setState(() {
+        _tvPointerPosition = Offset(
+          (_tvPointerPosition.dx + dx).clamp(0.0, 1.0),
+          (_tvPointerPosition.dy + dy).clamp(0.0, 1.0),
+        );
+      });
+      _revealPlayerControls();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      unawaited(_activateTvPointer());
+      _revealPlayerControls();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.mediaPlayPause) {
+      unawaited(_toggleTvPlayback());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _activateTvPointer() async {
+    final controller = _playerWindowController ?? _bootstrapController;
+    if (controller == null || !mounted) return;
+    final size = MediaQuery.sizeOf(context);
+    final x = (_tvPointerPosition.dx * size.width).toStringAsFixed(1);
+    final y = (_tvPointerPosition.dy * size.height).toStringAsFixed(1);
+    try {
+      await controller.evaluateJavascript(source: """
+        (() => {
+          const x = $x, y = $y;
+          const el = document.elementFromPoint(x, y);
+          if (!el) return 'empty';
+          const video = el.closest ? el.closest('video') : (el.tagName === 'VIDEO' ? el : null);
+          if (video) {
+            if (video.paused) video.play(); else video.pause();
+            return 'video-toggle';
+          }
+          for (const type of ['pointerdown','pointerup','mousedown','mouseup']) {
+            const C = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+            el.dispatchEvent(new C(type, {bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,pointerType:'mouse'}));
+          }
+          if (typeof el.click === 'function') el.click();
+          return 'clicked';
+        })();
+      """);
+    } catch (e) {
+      debugPrint('[KinoKino TV remote] pointer activation failed: $e');
+    }
+  }
+
+  Future<void> _toggleTvPlayback() async {
+    final controller = _playerWindowController ?? _bootstrapController;
+    if (controller == null) return;
+    try {
+      await controller.evaluateJavascript(source: """
+        (() => {
+          const video = document.querySelector('video');
+          if (!video) {
+            const active = document.activeElement;
+            if (active && typeof active.click === 'function') active.click();
+            return 'no-video';
+          }
+          if (video.paused) video.play(); else video.pause();
+          return video.paused ? 'paused' : 'playing';
+        })();
+      """);
+    } catch (e) {
+      debugPrint('[KinoKino TV remote] playback toggle failed: $e');
+    }
+  }
 
   void _revealPlayerControls() {
     if (!mounted) return;
@@ -833,7 +923,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       body: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) => _revealPlayerControls(),
-        child: Stack(
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: _handleTvRemoteKey,
+          child: Stack(
         fit: StackFit.expand,
         children: [
           // Keep the source page alive for cookies/session and popup creation,
@@ -991,6 +1084,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             Positioned.fill(
               child: InAppWebView(
                 key: ValueKey('kino-inline-player-$_playerWindowId'),
+                onWebViewCreated: (controller) => _playerWindowController = controller,
                 windowId: _playerWindowId,
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
@@ -1103,6 +1197,35 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             const Positioned.fill(
               child: ColoredBox(color: Colors.black),
             ),
+          if (_tvRemotePointerEnabled && _playerWindowId != null)
+            Positioned(
+              left: _tvPointerPosition.dx * MediaQuery.sizeOf(context).width - 17,
+              top: _tvPointerPosition.dy * MediaQuery.sizeOf(context).height - 17,
+              child: IgnorePointer(
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0x33FFD21F),
+                    border: Border.all(color: const Color(0xFFFFD21F), width: 2),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0xAA000000), blurRadius: 8, spreadRadius: 1),
+                    ],
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (!_playerWindowOpened && (!_pageLoaded || _playerLoading))
             Center(
               child: Padding(
@@ -1159,6 +1282,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
               ),
             ),
         ],
+          ),
         ),
       ),
       ),
