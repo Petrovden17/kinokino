@@ -435,7 +435,7 @@ class _HomeScreenState extends State<HomeScreen> {
       SliverToBoxAdapter(child: Padding(
         padding: EdgeInsets.fromLTRB(tvLayout ? 32 : 18, tvLayout ? 22 : 12, tvLayout ? 28 : 14, tvLayout ? 22 : 14),
         child: Row(children: [
-          Text('KinoKino', style: TextStyle(fontSize: tvLayout ? 32 : 25, fontWeight: FontWeight.w900)),
+          Text('KinoKino', style: TextStyle(fontSize: tvLayout ? 34 : 27, fontWeight: FontWeight.w900, letterSpacing: -.8)),
           const Spacer(),
           IconButton(
             tooltip: 'Удиви меня',
@@ -447,16 +447,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       )),
       SliverToBoxAdapter(child: Container(
-        height: tvLayout ? 300 : 222, margin: EdgeInsets.symmetric(horizontal: tvLayout ? 28 : 14),
+        height: tvLayout ? 320 : 236, margin: EdgeInsets.symmetric(horizontal: tvLayout ? 28 : 14),
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: const Color(0xFF252525), borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.white.withValues(alpha: .08)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .28), blurRadius: 28, offset: const Offset(0, 12))],
+        ),
         child: Stack(fit: StackFit.expand, children: [
           if (feature?.backdropPath != null)
             CachedNetworkImage(imageUrl: 'https://image.tmdb.org/t/p/w1280${feature!.backdropPath}', fit: BoxFit.cover)
           else const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF512C1D), Color(0xFF141414)]))),
           const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.centerLeft, end: Alignment.centerRight,
-            colors: [Color(0xDD000000), Color(0x66000000), Color(0x11000000)]))),
+            colors: [Color(0xF0080910), Color(0x88080910), Color(0x11080910)]))),
           Positioned(left: 20, bottom: 18, right: 16, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('ВЫБОР KINOKINO', style: TextStyle(color: Color(0xFFFF6B2C), fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w900)),
             const SizedBox(height: 7),
