@@ -39,6 +39,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _isFullscreen = false;
   bool _playerControlsVisible = false;
   Timer? _playerControlsTimer;
+  Timer? _connectionTimer;
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
   String? _error;
@@ -47,6 +48,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   @override
   void initState() {
     super.initState();
+    // A provider can stall before onLoadStop/onReceivedError fires. Never leave
+    // the user on an endless "connecting" overlay: advance to the next source.
+    _armConnectionTimeout();
     // Keep the movie view truly edge-to-edge from the moment it opens.
     WidgetsBinding.instance.addPostFrameCallback((_) => _enterFullscreen());
     // Without a Kinopoisk ID, only KinoBox supports direct IMDb/title search.
@@ -83,10 +87,20 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   WebUri get _pageUrl => _urlForSource(_sourceAttemptIndex);
 
+  void _armConnectionTimeout() {
+    _connectionTimer?.cancel();
+    _connectionTimer = Timer(const Duration(seconds: 25), () {
+      if (!mounted || _pageLoaded || _playerWindowOpened || _error != null) return;
+      debugPrint('[KinoKino] player source connection timed out: ${_playerSourceHosts[_sourceAttemptIndex]}');
+      _tryNextPlayerSource('source connection timed out');
+    });
+  }
+
   Future<void> _selectPlayerSource(int index) async {
     if (!mounted || index < 0 || index >= _playerSourceHosts.length ||
         index == _sourceAttemptIndex) return;
     _playerCheckToken++;
+    _armConnectionTimeout();
     setState(() {
       _sourceAttemptIndex = index;
       _playerWindowId = null;
@@ -103,6 +117,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   Future<void> _tryNextPlayerSource(String reason) async {
     if (!mounted) return;
+    _connectionTimer?.cancel();
     _playerCheckToken++;
     final nextIndex = _sourceAttemptIndex + 1;
     if (nextIndex >= _playerSourceHosts.length) {
@@ -115,6 +130,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       return;
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
+    _armConnectionTimeout();
     setState(() {
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
@@ -764,6 +780,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   @override
   void dispose() {
     _playerControlsTimer?.cancel();
+    _connectionTimer?.cancel();
     SystemChrome.setSystemUIChangeCallback(null);
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -891,6 +908,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   setState(() {
                     _playerWindowId = action.windowId;
                     _playerWindowOpened = true;
+                    _connectionTimer?.cancel();
                     _playerLoading = true;
                     _error = null;
                   });
@@ -914,6 +932,14 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     }
                   }
                 },
+                  onReceivedHttpError: (_, request, response) {
+                    debugPrint('[KinoKino bootstrap] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}');
+                    if (request.isForMainFrame == true && response.statusCode >= 400 && mounted) {
+                      Future<void>.microtask(
+                        () => _tryNextPlayerSource('HTTP ${response.statusCode}'),
+                      );
+                    }
+                  },
                   onConsoleMessage: (_, message) =>
                       debugPrint('[KinoKino bootstrap console] ${message.message}'),
                 ),
