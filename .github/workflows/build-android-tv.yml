@@ -105,12 +105,12 @@ jobs:
 
           source, min_count = re.subn(
               r'minSdk\s*=\s*(?:flutter\.minSdkVersion|[0-9]+)',
-              'minSdk = 21',
+              'minSdk = 24',
               source,
               count=1,
           )
           if min_count != 1:
-              raise SystemExit("Could not set Android TV minSdk to 21 (Android 5.0+; includes Android 9+)")
+              raise SystemExit("Could not set Android TV minSdk to 24 (Android 7.0+; includes Android 9+)")
 
           compile_match = re.search(r"(?m)^    compileOptions\s*\{", source)
           if compile_match:
@@ -148,7 +148,7 @@ jobs:
           """
 
           gradle.write_text(source, encoding="utf-8")
-          print("Configured Android TV minSdk=21 and Java API desugaring")
+          print("Configured Android TV minSdk=24 and Java API desugaring")
           PY
 
           grep -nE 'minSdk|isCoreLibraryDesugaringEnabled|desugar_jdk_libs' android/app/build.gradle.kts
@@ -179,7 +179,19 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Build Android TV APK
-        run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=KINO_TV_MODE=true
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=KINO_TV_MODE=true
+
+      - name: Verify Android TV APK package and signature
+        run: |
+          APK=build/app/outputs/flutter-apk/app-tv-release.apk
+          test -s "$APK"
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/$(ls "${ANDROID_HOME}/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/tv-badging.txt
+          grep -q "package: name='com.osirisvectory.kinokino.tv'" /tmp/tv-badging.txt
+          grep -q "sdkVersion:'24'" /tmp/tv-badging.txt
+          grep -q "native-code: 'armeabi-v7a' 'arm64-v8a'" /tmp/tv-badging.txt
 
       - name: Upload Android TV APK
         if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
