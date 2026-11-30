@@ -422,9 +422,9 @@ class _HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(13),
         onTap: () { setState(() { _genreId = id; _type = 'all'; _selectedTab = 1; }); _applyFilters(); },
         child: Container(width: 112, padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFF202124), borderRadius: BorderRadius.circular(13)),
+          decoration: BoxDecoration(color: const Color(0xFF1D2030), borderRadius: BorderRadius.circular(13)),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: const Color(0xFFFFD21F)), const SizedBox(height: 5),
+            Icon(icon, color: const Color(0xFFFF6B2C)), const SizedBox(height: 5),
             Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
           ]),
         ),
@@ -440,7 +440,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Удиви меня',
             onPressed: _surpriseMe,
-            icon: const Icon(Icons.casino_outlined, color: Color(0xFFFFD21F)),
+            icon: const Icon(Icons.casino_outlined, color: Color(0xFFFF6B2C)),
           ),
           IconButton(onPressed: () => setState(() => _selectedTab = 2), icon: const Icon(Icons.search)),
           IconButton(onPressed: () => _openPage(SettingsScreen(service: widget.settingsService)), icon: const Icon(Icons.settings_outlined)),
@@ -458,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
             begin: Alignment.centerLeft, end: Alignment.centerRight,
             colors: [Color(0xDD000000), Color(0x66000000), Color(0x11000000)]))),
           Positioned(left: 20, bottom: 18, right: 16, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('ВЫБОР KINOKINO', style: TextStyle(color: Color(0xFFFFD21F), fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w900)),
+            const Text('ВЫБОР KINOKINO', style: TextStyle(color: Color(0xFFFF6B2C), fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w900)),
             const SizedBox(height: 7),
             Text(feature?.title ?? 'Открой мир кино', maxLines: 2, overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: tvLayout ? 32 : 24, fontWeight: FontWeight.w900)),
@@ -467,7 +467,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: feature == null ? () => setState(() => _selectedTab = 1) : () => _open(feature),
               icon: const Icon(Icons.play_arrow, color: Colors.black),
               label: const Text('Смотреть', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800)),
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFD21F),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF6B2C),
                 minimumSize: Size(tvLayout ? 180 : 130, tvLayout ? 52 : 40)),
             ),
           ])),
@@ -510,7 +510,7 @@ class _HomeScreenState extends State<HomeScreen> {
     SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Wrap(spacing: 8, runSpacing: 8,
       children: [
         for (final g in const [('Боевики',28),('Комедии',35),('Драмы',18),('Фантастика',878),('Ужасы',27),('Триллеры',53)])
-          ActionChip(label: Text(g.$1), backgroundColor: const Color(0xFF202124), side: BorderSide.none,
+          ActionChip(label: Text(g.$1), backgroundColor: const Color(0xFF1D2030), side: BorderSide.none,
             onPressed: () { setState(() { _genreId = g.$2; _type = 'all'; _selectedTab = 1; }); _applyFilters(); }),
       ]))),
     SliverToBoxAdapter(child: _heading(_search.text.isEmpty ? 'Популярное' : 'Результаты поиска')),
@@ -533,7 +533,7 @@ class _HomeScreenState extends State<HomeScreen> {
             mediaType: row['media_type'] as String? ?? 'movie');
           return ListTile(onTap: () => _open(item), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 52, height: 70,
-              child: poster == null ? const ColoredBox(color: Color(0xFF202124), child: Icon(Icons.movie))
+              child: poster == null ? const ColoredBox(color: Color(0xFF1D2030), child: Icon(Icons.movie))
                 : CachedNetworkImage(imageUrl: 'https://image.tmdb.org/t/p/w185${poster}', fit: BoxFit.cover))),
             title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(item.mediaType == 'tv' ? 'Сериал' : 'Фильм'),
@@ -546,12 +546,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _profilePage() {
     final profile = widget.profileService.activeProfile;
     Widget action(IconData icon, String title, VoidCallback callback) => ListTile(
-      leading: Icon(icon, color: const Color(0xFFFFD21F)), title: Text(title),
+      leading: Icon(icon, color: const Color(0xFFFF6B2C)), title: Text(title),
       trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: callback);
     return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 24), children: [
       const Text('Профиль', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
       const SizedBox(height: 18),
-      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF202124), borderRadius: BorderRadius.circular(18)),
+      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF1D2030), borderRadius: BorderRadius.circular(18)),
         child: Row(children: [
           const CircleAvatar(radius: 28, backgroundColor: Color(0xFF3A3B3D), child: Icon(Icons.person, size: 34)),
           const SizedBox(width: 14),
@@ -596,19 +596,19 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0C),
+      backgroundColor: const Color(0xFF080910),
       body: tvLayout
           ? Row(children: [
               NavigationRail(
                 selectedIndex: _selectedTab,
                 onDestinationSelected: (i) => setState(() => _selectedTab = i),
                 labelType: NavigationRailLabelType.all,
-                backgroundColor: const Color(0xFF111214),
-                indicatorColor: const Color(0x22FFD21F),
+                backgroundColor: const Color(0xFF10111B),
+                indicatorColor: const Color(0x33FF6B2C),
                 minWidth: 92,
                 destinations: [for (var i = 0; i < names.length; i++) NavigationRailDestination(
                   icon: Icon(icons[i], size: 25),
-                  selectedIcon: Icon(icons[i], color: const Color(0xFFFFD21F), size: 26),
+                  selectedIcon: Icon(icons[i], color: const Color(0xFFFF6B2C), size: 26),
                   label: Text(names[i]),
                 )],
               ),
@@ -617,10 +617,10 @@ class _HomeScreenState extends State<HomeScreen> {
           : content,
       bottomNavigationBar: tvLayout ? null : NavigationBar(
         selectedIndex: _selectedTab, onDestinationSelected: (i) => setState(() => _selectedTab = i),
-        backgroundColor: const Color(0xFF111214), indicatorColor: const Color(0x22FFD21F), height: 68,
+        backgroundColor: const Color(0xFF10111B), indicatorColor: const Color(0x33FF6B2C), height: 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [for (var i = 0; i < names.length; i++) NavigationDestination(
-          icon: Icon(icons[i], size: 22), selectedIcon: Icon(icons[i], color: const Color(0xFFFFD21F), size: 23), label: names[i])],
+          icon: Icon(icons[i], size: 22), selectedIcon: Icon(icons[i], color: const Color(0xFFFF6B2C), size: 23), label: names[i])],
       ),
     );
   }
