@@ -497,12 +497,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_items.isEmpty) return const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Ничего не найдено.')));
     final width = MediaQuery.sizeOf(context).width;
     final tvLayout = width >= 900;
-    final cols = width >= 1600 ? 8 : width >= 1100 ? 7 : tvLayout ? 5 : width > 700 ? 4 : width > 500 ? 3 : 2;
+    final cols = width >= 1600 ? 8 : width >= 1100 ? 7 : tvLayout ? 5 : width > 700 ? 4 : width >= 360 ? 3 : 2;
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 22),
       sliver: SliverGrid(
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: cols, childAspectRatio: tvLayout ? .62 : .57,
+          crossAxisCount: cols, childAspectRatio: tvLayout ? .62 : .53,
           crossAxisSpacing: tvLayout ? 18 : 12, mainAxisSpacing: tvLayout ? 20 : 14),
         delegate: SliverChildBuilderDelegate(
           (_, i) => i >= _items.length ? const Center(child: CircularProgressIndicator())
@@ -520,9 +520,9 @@ class _HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(13),
         onTap: () { setState(() { _genreId = id; _type = 'all'; _selectedTab = 1; }); _applyFilters(); },
         child: Container(width: 112, padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFF202124), borderRadius: BorderRadius.circular(13)),
+          decoration: BoxDecoration(color: const Color(0xFF2A353E), borderRadius: BorderRadius.circular(13)),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: const Color(0xFFFFD21F)), const SizedBox(height: 5),
+            Icon(icon, color: const Color(0xFF168FD0)), const SizedBox(height: 5),
             Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
           ]),
         ),
@@ -535,14 +535,14 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(children: [
           Text('KinoKino', style: TextStyle(fontSize: tvLayout ? 32 : 25, fontWeight: FontWeight.w900)),
           const Spacer(),
-          IconButton(onPressed: () => setState(() => _selectedTab = 2), icon: const Icon(Icons.search)),
+          IconButton(onPressed: () => setState(() => _selectedTab = 3), icon: const Icon(Icons.search)),
           IconButton(onPressed: () => _openPage(SettingsScreen(service: widget.settingsService)), icon: const Icon(Icons.settings_outlined)),
         ]),
       )),
       SliverToBoxAdapter(child: Container(
         height: tvLayout ? 300 : 222, margin: EdgeInsets.symmetric(horizontal: tvLayout ? 28 : 14),
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: const Color(0xFF252525), borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: const Color(0xFF2A353E), borderRadius: BorderRadius.circular(18)),
         child: Stack(fit: StackFit.expand, children: [
           if (feature?.backdropPath != null)
             CachedNetworkImage(imageUrl: 'https://image.tmdb.org/t/p/w1280${feature!.backdropPath}', fit: BoxFit.cover)
@@ -710,15 +710,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_homePage(), _catalogPage(), _searchPage(), _favoritesPage(), _profilePage()];
-    const names = ['Главная', 'Каталог', 'Поиск', 'Избранное', 'Профиль'];
-    const icons = [Icons.home_rounded, Icons.grid_view_rounded, Icons.search_rounded, Icons.favorite_border_rounded, Icons.person_outline_rounded];
+    final pages = [_homePage(), _catalogPage(), _favoritesPage(), _searchPage(), _profilePage()];
+    const names = ['Главная', 'Каталог', 'Моё', 'Поиск', 'Профиль'];
+    const icons = [Icons.home_rounded, Icons.smart_display_outlined, Icons.bookmark_border_rounded, Icons.search_rounded, Icons.person_outline_rounded];
     final tvLayout = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0C),
+      backgroundColor: const Color(0xFF1E262C),
       body: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
-          if (_selectedTab == 1 || _selectedTab == 2) {
+          if (_selectedTab == 1 || _selectedTab == 3) {
             if (notification.metrics.pixels > 150 && !_showTopSearch) {
               setState(() => _showTopSearch = true);
             } else if (notification.metrics.pixels <= 150 && _showTopSearch) {
@@ -734,7 +734,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab, onDestinationSelected: (i) => setState(() => _selectedTab = i),
-        backgroundColor: const Color(0xFF111214), indicatorColor: const Color(0x22FFD21F), height: tvLayout ? 82 : 68,
+        backgroundColor: const Color(0xFF394753), indicatorColor: const Color(0x223AADE8), height: tvLayout ? 82 : 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [for (var i = 0; i < names.length; i++) NavigationDestination(
           icon: Icon(icons[i], size: 22), selectedIcon: Icon(icons[i], color: const Color(0xFFFFD21F), size: 23), label: names[i])],
