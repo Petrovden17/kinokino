@@ -37,6 +37,7 @@ class AuthService {
       email: email.trim(),
       password: password,
       data: {'display_name': displayName.trim()},
+      emailRedirectTo: 'kinokino://auth-callback',
     );
     final user = response.user;
     if (user != null && response.session != null) {
