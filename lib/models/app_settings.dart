@@ -77,7 +77,7 @@ class AppSettings {
     maxChildRating: json['maxChildRating'] as int? ?? 12,
     autoUpdatesEnabled: json['autoUpdatesEnabled'] as bool? ?? true,
     updateIntervalHours: json['updateIntervalHours'] as int? ?? 24,
-    accentColorValue: json['accentColorValue'] as int? ?? 0xFFFF765E,
+    accentColorValue: json['accentColorValue'] as int? ?? 0xFFFFD21F,
     animationsEnabled: json['animationsEnabled'] as bool? ?? true,
     animationSpeed: (json['animationSpeed'] as num?)?.toDouble() ?? 1.0,
     preferredAudioLanguage: json['preferredAudioLanguage'] as String? ?? 'auto',
