@@ -73,7 +73,8 @@ class WikimediaCommonsService {
         'format': 'json',
         'formatversion': 2,
       });
-      final pages = response.data is Map ? response.data['query']?['pages'] : null;
+      final query = response.data is Map ? response.data['query'] : null;
+      final pages = query is Map ? query['pages'] : null;
       if (pages is! List) return null;
       final candidates = <Map>[];
       for (final page in pages.whereType<Map>()) {
