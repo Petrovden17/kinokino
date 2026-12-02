@@ -20,7 +20,7 @@ class WikimediaCommonsService {
       .replaceAll('.mp4', ' ')
       .replaceAll('.webm', ' ')
       .replaceAll(RegExp(r'[^a-z0-9а-яё]+', unicode: true), ' ')
-      .split(RegExp(r'\\s+')).join(' ')
+      .split(RegExp(r'\s+')).join(' ')
       .trim();
 
   bool _allowedLicense(String license) {
@@ -123,12 +123,12 @@ class WikimediaCommonsService {
       final chosen = candidates.first;
       final uri = Uri.parse(chosen['url'] as String);
       return ArchiveVideo(
-        identifier: 'commons:\u0024{uri.pathSegments.last}',
+        identifier: 'commons:' + uri.pathSegments.last,
         title: displayTitle?.trim().isNotEmpty == true ? displayTitle!.trim() : cleanTitle,
         archiveTitle: chosen['title'] as String,
         releaseYear: expectedYear,
         creator: 'Wikimedia Commons',
-        license: '\u0024{chosen['license']} · \u0024{chosen['licenseUrl']}',
+        license: chosen['license'].toString() + ' · ' + chosen['licenseUrl'].toString(),
         fileName: uri.pathSegments.last,
         url: uri,
         variants: [ArchiveVideoVariant(
