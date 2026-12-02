@@ -1104,6 +1104,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
 
   bool _resolvingKinopoisk = false;
 
+  // ignore: unused_element
   Future<void> _openKinoKino() async {
     if (_resolvingKinopoisk) return;
     var id = _kinopoiskId;
