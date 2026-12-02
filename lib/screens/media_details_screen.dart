@@ -2,12 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/media_item.dart';
 import '../services/tmdb_service.dart';
 import '../services/trakt_service.dart';
 import '../services/kinopoisk_service.dart';
 import '../services/watchmode_service.dart';
 import '../services/internet_archive_service.dart';
+import '../services/wikimedia_commons_service.dart';
 import '../services/local_database.dart';
 import '../widgets/poster_card.dart';
 import 'player_screen.dart';
@@ -780,6 +782,77 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
 
   bool _searchingPlayback = false;
 
+  Future<void> _showOfficialFreeProviders() async {
+    try {
+      final country = Localizations.localeOf(context).countryCode;
+      final region = country == null || country.isEmpty ? 'US' : country.toUpperCase();
+      final sources = await WatchmodeService().freeSources(
+        tmdbId: widget.item.id,
+        mediaType: _type,
+        region: region,
+      ).timeout(const Duration(seconds: 18));
+      final usable = sources.where((source) {
+        final raw = (source['web_url'] ?? source['url'] ?? source['link'] ?? '').toString();
+        final uri = Uri.tryParse(raw);
+        return uri != null && (uri.scheme == 'https' || uri.scheme == 'http');
+      }).toList();
+      if (!mounted) return;
+      if (usable.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Не найден прямой лицензированный поток или бесплатный официальный сервис для этого фильма.'),
+        ));
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Бесплатно на официальных сервисах'),
+          content: SizedBox(
+            width: 440,
+            height: 340,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: usable.length,
+              itemBuilder: (_, index) {
+                final source = usable[index];
+                final rawUrl = (source['web_url'] ?? source['url'] ?? source['link']).toString();
+                final name = (source['name'] ?? source['source_name'] ??
+                    source['provider_name'] ?? 'Официальный сервис').toString();
+                final format = (source['format'] ?? source['type'] ?? 'Бесплатно').toString();
+                return ListTile(
+                  leading: const Icon(Icons.open_in_new),
+                  title: Text(name),
+                  subtitle: Text('Бесплатно · $format'),
+                  onTap: () async {
+                    Navigator.pop(dialogContext);
+                    final opened = await launchUrl(
+                      Uri.parse(rawUrl),
+                      mode: LaunchMode.externalApplication,
+                    );
+                    if (!opened && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Не удалось открыть страницу сервиса.'),
+                      ));
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+          actions: [TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Закрыть'),
+          )],
+        ),
+      );
+    } catch (e) {
+      debugPrint('[KinoKino] free legal provider lookup failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Не удалось проверить бесплатные официальные сервисы. Попробуйте позже.'),
+      ));
+    }
+  }
+
   Future<Map<String, dynamic>?> _firstEpisode() async {
     final tmdbSeasons = (_details?['seasons'] as List? ?? const [])
         .whereType<Map>()
@@ -846,7 +919,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
-  // ignore: unused_element
   Future<void> _startPlayback() async {
     if (_searchingPlayback) return;
     String sourceTitle = _playbackSearchTitle;
@@ -934,13 +1006,30 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           cancelToken: cancelToken,
         );
       }
+      // Second direct-play source: Wikimedia Commons, restricted to explicit
+      // public-domain/Creative-Commons files and checked against title/year/runtime.
+      if (source == null) {
+        final commons = WikimediaCommonsService();
+        source = await commons.findLicensedVideo(
+          sourceTitle,
+          expectedYear: expectedYear,
+          expectedRuntimeMinutes: expectedRuntime,
+          displayTitle: _displayTitle,
+        );
+        if (source == null && sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
+          source = await commons.findLicensedVideo(
+            _displayTitle,
+            expectedYear: expectedYear,
+            expectedRuntimeMinutes: expectedRuntime,
+            displayTitle: _displayTitle,
+          );
+        }
+      }
       if (!mounted || cancelToken.isCancelled) return;
       Navigator.of(context, rootNavigator: true).pop();
       dialogClosed = true;
       if (source == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Встроенный плеер пока не нашёл доступный легальный видеопоток.'),
-        ));
+        await _showOfficialFreeProviders();
         return;
       }
       final playableSource = source;
@@ -1115,8 +1204,8 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 8, children: [
             FilledButton.icon(
-              onPressed: _resolvingKinopoisk ? null : _openKinoKino,
-              icon: _resolvingKinopoisk
+              onPressed: _searchingPlayback ? null : _startPlayback,
+              icon: _searchingPlayback
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.play_arrow),
               label: const Text('Начать просмотр'),
