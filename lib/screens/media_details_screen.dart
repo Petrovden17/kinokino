@@ -744,7 +744,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
     final season = (episode['season_number'] as num?)?.toInt() ?? 1;
     final number = (episode['episode_number'] as num?)?.toInt() ?? 1;
-    final source = await InternetArchiveService().findLicensedVideo(
+    var source = await InternetArchiveService().findLicensedVideo(
       episodeName,
       expectedRuntimeMinutes: runtime,
       expectedYear: year,
@@ -754,6 +754,14 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       seasonNumber: season,
       episodeNumber: number,
     );
+    if (source == null) {
+      source = await WikimediaCommonsService().findLicensedVideo(
+        episodeName,
+        expectedYear: year,
+        expectedRuntimeMinutes: runtime,
+        displayTitle: '$_displayTitle · Сезон $season · Серия $number',
+      );
+    }
     if (!mounted || source == null) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Лицензированная запись этой серии не найдена.')),
