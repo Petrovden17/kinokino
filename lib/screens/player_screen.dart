@@ -21,7 +21,7 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   String? _error;
   bool _busy = true;
@@ -36,6 +36,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String _activeAudioLanguage = 'auto';
   bool _changingAudio = false;
   double? _scrubMs;
+  int _initializeGeneration = 0;
+  bool _resumeAfterLifecycle = false;
 
   ArchiveVideoVariant? _preferredVariant(List<ArchiveVideoVariant> variants, String preference) {
     if (variants.isEmpty || preference == 'auto') return null;
@@ -52,6 +54,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _activeVariants = widget.variants;
     _activeUrl = _preferredVariant(_activeVariants, widget.preferredVideoQuality)?.url.toString() ?? widget.streamUrl;
     _activeTitle = widget.title;
@@ -65,26 +68,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _initialize({bool autoplay = true}) async {
+    final generation = ++_initializeGeneration;
+    final previous = _controller;
+    _controller = null;
+    previous?.removeListener(_onChanged);
     if (mounted) setState(() { _busy = true; _error = null; });
+
     VideoPlayerController? next;
     try {
+      await previous?.dispose();
+      if (!mounted || generation != _initializeGeneration) return;
+
       final uri = LegalSourceService().validateAuthorizedStream(_activeUrl);
       next = VideoPlayerController.networkUrl(uri);
       _controller = next;
       next.addListener(_onChanged);
-      await next.initialize();
+
+      // A stalled native player should not leave the screen on an endless spinner.
+      await next.initialize().timeout(const Duration(seconds: 45));
+      if (!mounted || generation != _initializeGeneration) {
+        next.removeListener(_onChanged);
+        await next.dispose();
+        return;
+      }
       await next.setLooping(false);
-      if (!mounted) return;
-      setState(() => _busy = false);
+      if (!mounted || generation != _initializeGeneration) return;
+
+      setState(() { _busy = false; _error = null; });
       if (autoplay) {
         await next.play();
         _scheduleControlsHide();
       }
     } catch (e) {
       next?.removeListener(_onChanged);
-      await next?.dispose();
+      try { await next?.dispose(); } catch (_) {}
       if (identical(_controller, next)) _controller = null;
-      if (mounted) setState(() { _error = _friendlyError(e); _busy = false; });
+      if (mounted && generation == _initializeGeneration) {
+        setState(() { _error = _friendlyError(e); _busy = false; });
+      }
     }
   }
 
@@ -92,18 +113,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     final value = _controller?.value;
     if (value?.hasError == true) {
-      setState(() => _error = 'Не удалось воспроизвести видео во встроенном плеере.');
+      if (_error == null || _busy) {
+        setState(() {
+          _error = 'Не удалось воспроизвести видео. Проверьте соединение или выберите другой источник.';
+          _busy = false;
+        });
+      }
     } else {
       setState(() {});
     }
   }
 
-  String _friendlyError(Object error) {
-    final message = error.toString().toLowerCase();
-    if (message.contains('https')) {
-      return 'Источник видео не прошёл проверку безопасности.';
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _controller;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _resumeAfterLifecycle = controller?.value.isPlaying == true;
+      if (_resumeAfterLifecycle) unawaited(controller?.pause());
+    } else if (state == AppLifecycleState.resumed && _resumeAfterLifecycle) {
+      _resumeAfterLifecycle = false;
+      if (controller != null && controller.value.isInitialized) {
+        unawaited(controller.play().then((_) {
+          if (mounted) _scheduleControlsHide();
+        }).catchError((_) {}));
+      }
     }
-    return 'Не удалось запустить видео во встроенном плеере. Возможно, формат или кодек не поддерживается.';
+  }
+
+  String _friendlyError(Object error) {
+    if (error is FormatException) {
+      return 'Ссылка на видео некорректна или не разрешена для воспроизведения.';
+    }
+    final message = error.toString().toLowerCase();
+    if (message.contains('timeout')) {
+      return 'Источник долго не отвечает. Проверьте интернет и нажмите «Повторить».';
+    }
+    return 'Не удалось запустить видео. Возможно, источник недоступен или формат/кодек не поддерживается.';
   }
 
   String _time(Duration d) {
@@ -252,6 +299,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _initializeGeneration++;
     _controlsTimer?.cancel();
     if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.setFullScreen(false);
@@ -426,7 +475,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       const SizedBox(height: 16),
                       Text(_error!, textAlign: TextAlign.center),
                       const SizedBox(height: 16),
-                      FilledButton.icon(onPressed: _initialize, icon: const Icon(Icons.refresh), label: const Text('Повторить')),
+                      FilledButton.icon(onPressed: () => _initialize(), icon: const Icon(Icons.refresh), label: const Text('Повторить')),
                       const SizedBox(height: 8),
                     ],
                   )))
@@ -440,13 +489,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            Center(
-                              child: FittedBox(
-                                fit: _videoFit,
-                                child: SizedBox(
-                                  width: value!.size.width > 0 ? value.size.width : 1280,
-                                  height: value.size.height > 0 ? value.size.height : 720,
-                                  child: VideoPlayer(c),
+                            ClipRect(
+                              child: Center(
+                                child: FittedBox(
+                                  fit: _videoFit,
+                                  child: SizedBox(
+                                    width: value!.size.width > 0 ? value.size.width : 1280,
+                                    height: value.size.height > 0 ? value.size.height : 720,
+                                    child: VideoPlayer(c),
+                                  ),
                                 ),
                               ),
                             ),
