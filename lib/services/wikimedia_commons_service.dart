@@ -17,9 +17,10 @@ class WikimediaCommonsService {
   String _normalize(String value, int year) => value
       .toLowerCase()
       .replaceAll(year.toString(), ' ')
-      .replaceAll(RegExp(r'\\.(mp4|webm)$', caseSensitive: false), ' ')
+      .replaceAll('.mp4', ' ')
+      .replaceAll('.webm', ' ')
       .replaceAll(RegExp(r'[^a-z0-9а-яё]+', unicode: true), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .split(RegExp(r'\\s+')).join(' ')
       .trim();
 
   bool _allowedLicense(String license) {
@@ -48,8 +49,7 @@ class WikimediaCommonsService {
     return null;
   }
 
-  bool _yearMatches(String text, int year) =>
-      RegExp('(?<!\\\\d)$year(?!\\\\d)').hasMatch(text);
+  bool _yearMatches(String text, int year) => text.contains(year.toString());
 
   Future<ArchiveVideo?> findLicensedVideo(
     String title, {
@@ -99,8 +99,7 @@ class WikimediaCommonsService {
           (ext['Date'] is Map ? ext['Date']['value'] : ''),
           (ext['Description'] is Map ? ext['Description']['value'] : ''),
         ].join(' ');
-        final filenameYear = _yearMatches(fileName, expectedYear);
-        if (!filenameYear && !_yearMatches(dateText, expectedYear)) continue;
+        if (!_yearMatches(fileName, expectedYear) && !_yearMatches(dateText, expectedYear)) continue;
         final duration = _duration(info);
         if (expectedRuntimeMinutes > 0 && duration != null) {
           final expectedSeconds = expectedRuntimeMinutes * 60.0;
@@ -108,7 +107,7 @@ class WikimediaCommonsService {
           if ((duration - expectedSeconds).abs() > tolerance) continue;
         } else if (expectedRuntimeMinutes >= 45 &&
             (int.tryParse(info['size']?.toString() ?? '') ?? 0) < 20000000) {
-          continue; // Likely a clip/trailer when duration metadata is absent.
+          continue;
         }
         final url = (info['url'] ?? '').toString();
         if (!url.startsWith('https://')) continue;
