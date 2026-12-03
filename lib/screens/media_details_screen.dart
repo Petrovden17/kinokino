@@ -807,14 +807,14 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       if (!mounted) return;
       if (usable.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Не найден прямой лицензированный поток или бесплатный официальный сервис для этого фильма.'),
+          content: Text('Не найдено подходящее открытое видео или бесплатный официальный сервис для этого фильма.'),
         ));
         return;
       }
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Бесплатно на официальных сервисах'),
+          title: const Text('Официальные бесплатные сервисы'),
           content: SizedBox(
             width: 440,
             height: 340,
@@ -830,7 +830,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
                 return ListTile(
                   leading: const Icon(Icons.open_in_new),
                   title: Text(name),
-                  subtitle: Text('Бесплатно · $format'),
+                  subtitle: Text('Бесплатно · $format · на сервисе может быть реклама'),
                   onTap: () async {
                     Navigator.pop(dialogContext);
                     final opened = await launchUrl(
@@ -1102,6 +1102,41 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
+  Future<void> _choosePlaybackMode() async {
+    if (_resolvingKinopoisk || _searchingPlayback) return;
+    final mode = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Выбери способ просмотра'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.shield_outlined),
+              title: const Text('Открытые источники'),
+              subtitle: const Text('Без встроенной рекламы · только легальные открытые видео'),
+              onTap: () => Navigator.pop(dialogContext, 'open'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.play_circle_outline),
+              title: const Text('Все источники'),
+              subtitle: const Text('Открыть прежний каталог и веб-плеер'),
+              onTap: () => Navigator.pop(dialogContext, 'all'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || mode == null) return;
+    if (mode == 'open') {
+      await startPlayback();
+    } else if (mode == 'all') {
+      await _openKinoKino();
+    }
+  }
+
   bool _resolvingKinopoisk = false;
 
   // ignore: unused_element
@@ -1213,8 +1248,8 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 8, children: [
             FilledButton.icon(
-              onPressed: _resolvingKinopoisk ? null : _openKinoKino,
-              icon: _resolvingKinopoisk
+              onPressed: (_resolvingKinopoisk || _searchingPlayback) ? null : _choosePlaybackMode,
+              icon: (_resolvingKinopoisk || _searchingPlayback)
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.play_arrow),
               label: const Text('Начать просмотр'),
