@@ -1213,8 +1213,8 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 8, children: [
             FilledButton.icon(
-              onPressed: _searchingPlayback ? null : _startPlayback,
-              icon: _searchingPlayback
+              onPressed: _resolvingKinopoisk ? null : _openKinoKino,
+              icon: _resolvingKinopoisk
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.play_arrow),
               label: const Text('Начать просмотр'),
