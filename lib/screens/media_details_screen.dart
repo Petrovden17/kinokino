@@ -927,7 +927,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
-  Future<void> _startPlayback() async {
+  Future<void> startPlayback() async {
     if (_searchingPlayback) return;
     String sourceTitle = _playbackSearchTitle;
     int expectedRuntime = (_details?['runtime'] as num?)?.toInt() ?? 0;
