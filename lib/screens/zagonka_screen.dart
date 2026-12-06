@@ -1055,6 +1055,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         setState(() {
                           _playerLoading = true;
                         });
+                        // Android only: rotate to landscape and hide system bars
+                        // as soon as the user starts loading the player.
+                        // Keep the embedded player's own layout and controls untouched.
+                        if (!widget.tvMode &&
+                            defaultTargetPlatform == TargetPlatform.android) {
+                          _enterFullscreen();
+                        }
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
                       } else if (mounted && state == 'launch') {
