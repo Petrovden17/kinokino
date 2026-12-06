@@ -15,6 +15,7 @@ on:
       - android/catalog-settings-polish-from-213
       - fix/app-release1-guest-privacy-exact346
       - android/restore-kinokino-web-player
+      - fix/catalog-dont-drop-undated-titles
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
