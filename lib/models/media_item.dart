@@ -27,7 +27,9 @@ class MediaItem {
   bool get hasRussianTitle => RegExp(r'[А-Яа-яЁё]').hasMatch(title);
 
   bool get hasConfirmedRelease {
-    if (releaseDate.length != 10) return false;
+    // TMDB sometimes omits a complete release date for already available titles.
+    // Treat an unknown date as eligible; known future dates are filtered upstream.
+    if (releaseDate.length != 10) return true;
     final parsed = DateTime.tryParse(releaseDate);
     if (parsed == null || parsed.year < 1888) return false;
     final today = DateTime.now();
