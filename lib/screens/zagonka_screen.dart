@@ -381,17 +381,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         contentBlockers: _adContentBlockers,
       );
 
-  Future<void> _rotateForPlayerLoading() async {
-    if (!mounted || widget.tvMode ||
-        defaultTargetPlatform != TargetPlatform.android) return;
-    // Only request landscape during loading. Do not change WebView/player
-    // fullscreen, layout, controls, or system UI behavior.
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-  }
-
   Future<void> _enterFullscreen() async {
     if (!mounted || _isFullscreen) return;
     _isFullscreen = true;
@@ -1066,9 +1055,18 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         setState(() {
                           _playerLoading = true;
                         });
-                        // Enter landscape/immersive when the user presses Watch,
-                        // without waiting for the embedded video to finish loading.
-                        _rotateForPlayerLoading();
+                        // Only request orientation and immersive system UI.
+                        // Do not touch the site's player or fullscreen state.
+                        if (!widget.tvMode &&
+                            defaultTargetPlatform == TargetPlatform.android) {
+                          SystemChrome.setPreferredOrientations(const [
+                            DeviceOrientation.landscapeLeft,
+                            DeviceOrientation.landscapeRight,
+                          ]);
+                          SystemChrome.setEnabledSystemUIMode(
+                            SystemUiMode.immersiveSticky,
+                          );
+                        }
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
                       } else if (mounted && state == 'launch') {
