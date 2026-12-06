@@ -41,7 +41,7 @@ class TmdbService {
     int? year,
     double? minRating,
     int page = 1,
-    bool requireRussianTitle = true,
+    bool requireRussianTitle = false,
     bool requireConfirmedRelease = true,
   }) async {
     final params = <String, dynamic>{
