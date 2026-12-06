@@ -179,15 +179,17 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             const t = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '')).toLowerCase();
             return visible(el) && /смотреть|watch|play|воспроизвести|запустить/.test(t);
           });
-          return hasPlayer ? 2 : ((notFound || !hasLaunch) ? 0 : 1);
+          return hasPlayer ? 2 : (notFound ? 0 : (hasLaunch ? 1 : -1));
         })();
       """;
       try {
         final result = await controller.evaluateJavascript(source: probe);
         final state = int.tryParse(result.toString()) ?? -1;
         if (state == 2) return;
-        if (state == 0 || _playerLoading) {
-          await _tryNextPlayerSource(state == 0 ? 'no embedded player / not found page' : 'player launch timed out');
+        // Missing visible controls are not proof that a source is unavailable.
+        // Advance only on an explicit not-found page; connection timeout is fallback.
+        if (state == 0) {
+          await _tryNextPlayerSource('explicit not-found page');
         }
       } catch (e) {
         debugPrint('[KinoKino] player availability check failed: $e');
