@@ -1055,18 +1055,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         setState(() {
                           _playerLoading = true;
                         });
-                        // Only request orientation and immersive system UI.
-                        // Do not touch the site's player or fullscreen state.
-                        if (!widget.tvMode &&
-                            defaultTargetPlatform == TargetPlatform.android) {
-                          SystemChrome.setPreferredOrientations(const [
-                            DeviceOrientation.landscapeLeft,
-                            DeviceOrientation.landscapeRight,
-                          ]);
-                          SystemChrome.setEnabledSystemUIMode(
-                            SystemUiMode.immersiveSticky,
-                          );
-                        }
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
                       } else if (mounted && state == 'launch') {
