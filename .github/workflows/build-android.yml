@@ -5,18 +5,18 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   push:
     branches:
       - main
+      - restore/android-build-385
     paths:
       - ".github/workflows/build-android.yml"
       - "pubspec.yaml"
       - "pubspec.lock"
       - "lib/**"
-      - "!lib/screens/zagonka_screen.dart"
       - "android/**"
   workflow_dispatch:
 
@@ -244,3 +244,13 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Android APK download
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-player-${{ github.run_number }}
+          name: KinoKino Android Player Fix ${{ github.run_number }}
+          prerelease: true
+          files: build/app/outputs/flutter-apk/app-release.apk
+
