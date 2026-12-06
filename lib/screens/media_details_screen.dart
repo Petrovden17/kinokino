@@ -1103,38 +1103,9 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   }
 
   Future<void> _choosePlaybackMode() async {
+    // Preserve the original single-tap Watch flow; no playback mode chooser.
     if (_resolvingKinopoisk || _searchingPlayback) return;
-    final mode = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Выбери способ просмотра'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.shield_outlined),
-              title: const Text('Открытые источники'),
-              subtitle: const Text('Без встроенной рекламы · только легальные открытые видео'),
-              onTap: () => Navigator.pop(dialogContext, 'open'),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.play_circle_outline),
-              title: const Text('Все источники'),
-              subtitle: const Text('Открыть прежний каталог и веб-плеер'),
-              onTap: () => Navigator.pop(dialogContext, 'all'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || mode == null) return;
-    if (mode == 'open') {
-      await startPlayback();
-    } else if (mode == 'all') {
-      await _openKinoKino();
-    }
+    await _openKinoKino();
   }
 
   bool _resolvingKinopoisk = false;
