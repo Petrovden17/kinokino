@@ -55,6 +55,11 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedTab = 0;
   String _mySection = 'favorites';
   String _catalogSection = 'Фильмы';
+  List<MediaItem> _foreignMovies = [];
+  List<MediaItem> _russianMovies = [];
+  List<MediaItem> _foreignSeries = [];
+  List<MediaItem> _russianSeries = [];
+  bool _homeSectionsLoading = false;
 
   String get _apiType => _type == 'tv' || _type == 'animated_tv' ? 'tv' : 'movie';
   int? get _effectiveGenre => _type == 'animation' || _type == 'animated_tv' ? 16 : _genreId;
@@ -65,8 +70,32 @@ class _HomeScreenState extends State<HomeScreen> {
     _scroll.addListener(_onScroll);
     _loadGenres();
     _loadTrending();
+    _loadHomeSections();
     _loadCreatorAccess();
     _loadRecentlyOpened();
+  }
+
+  Future<void> _loadHomeSections() async {
+    if (mounted) setState(() => _homeSectionsLoading = true);
+    try {
+      final results = await Future.wait([
+        _tmdb.popular(type: 'movie', page: 1),
+        _tmdb.discover(type: 'movie', originalLanguage: 'ru', sortBy: 'popularity.desc', page: 1),
+        _tmdb.popular(type: 'tv', page: 1),
+        _tmdb.discover(type: 'tv', originalLanguage: 'ru', sortBy: 'popularity.desc', page: 1),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _foreignMovies = results[0].where((e) => e.originalLanguage != 'ru').take(14).toList();
+        _russianMovies = results[1].take(14).toList();
+        _foreignSeries = results[2].where((e) => e.originalLanguage != 'ru').take(14).toList();
+        _russianSeries = results[3].take(14).toList();
+      });
+    } catch (_) {
+      // Keep the main feed usable with the general trending list as a fallback.
+    } finally {
+      if (mounted) setState(() => _homeSectionsLoading = false);
+    }
   }
 
   Future<void> _loadCreatorAccess() async {
@@ -276,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'backdrop_path': e.backdropPath, 'release_date': e.releaseDate,
         'vote_average': e.voteAverage, 'vote_count': e.voteCount,
         'popularity': e.popularity, 'genre_ids': e.genreIds, 'media_type': e.mediaType,
+        'original_language': e.originalLanguage,
       }).toList();
       await prefs.setString('recently_opened_media', jsonEncode(data));
     } catch (_) {}
@@ -464,7 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
       sliver: SliverGrid(
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols, childAspectRatio: tvLayout ? .62 : .57,
-          crossAxisSpacing: tvLayout ? 18 : 12, mainAxisSpacing: tvLayout ? 20 : 14),
+          crossAxisSpacing: tvLayout ? 18 : 12, mainAxisSpacing: tvLayout ? 20 : 16),
         delegate: SliverChildBuilderDelegate(
           (_, i) => i >= _items.length ? const Center(child: CircularProgressIndicator())
             : PosterCard(item: _items[i], onTap: () => _open(_items[i])),
@@ -474,85 +504,148 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _homePage() {
-    final movies = _items.where((item) => item.mediaType == 'movie').take(14).toList();
-    final series = _items.where((item) => item.mediaType == 'tv').take(14).toList();
     Widget section(String title, List<MediaItem> items) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
-          child: Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-            Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 22)])),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
+          child: Row(children: [
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+            Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 22),
+          ]),
+        ),
         if (items.isNotEmpty) _strip(items),
       ],
     );
     return RefreshIndicator(
-      onRefresh: _loadTrending,
-      child: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
-        Padding(padding: const EdgeInsets.fromLTRB(18, 14, 14, 2), child: Row(children: [
-          const Expanded(child: Text('KinoKino', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
-          IconButton(tooltip: 'Удиви меня', onPressed: _surpriseMe, icon: const Icon(Icons.shuffle_rounded, color: Color(0xFF079BE8))),
-          IconButton(tooltip: 'Поиск', onPressed: () => setState(() => _selectedTab = 3), icon: const Icon(Icons.search_rounded)),
-        ])),
-        if (_loading && _items.isEmpty) const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()))
-        else if (_error != null) Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
-        else ...[
-          section('Популярные фильмы', movies.isNotEmpty ? movies : _items.take(14).toList()),
-          section('Популярные сериалы', series),
-          section('Популярное сейчас', _items.take(14).toList()),
+      onRefresh: () async {
+        await Future.wait([_loadTrending(), _loadHomeSections()]);
+      },
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 20),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 14, 2),
+            child: Row(children: [
+              const Expanded(child: Text('KinoKino', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
+              IconButton(tooltip: 'Удиви меня', onPressed: _surpriseMe,
+                icon: const Icon(Icons.shuffle_rounded, color: Color(0xFF079BE8))),
+              IconButton(tooltip: 'Поиск', onPressed: () => _selectTab(3),
+                icon: const Icon(Icons.search_rounded)),
+            ]),
+          ),
+          if (_homeSectionsLoading && _foreignMovies.isEmpty && _russianMovies.isEmpty)
+            const SizedBox(height: 180, child: Center(child: CircularProgressIndicator())),
+          if (_error != null && _foreignMovies.isEmpty && _russianMovies.isEmpty)
+            Padding(padding: const EdgeInsets.all(24), child: Text(_error!)),
+          section('Популярные зарубежные фильмы', _foreignMovies),
+          section('Популярные российские фильмы', _russianMovies),
+          section('Популярные зарубежные сериалы', _foreignSeries),
+          section('Популярные российские сериалы', _russianSeries),
+          FutureBuilder<List<Map<String, Object?>>>(
+            future: LocalDatabase.favorites(),
+            builder: (context, snapshot) {
+              final rows = snapshot.data ?? const <Map<String, Object?>>[];
+              final items = rows.take(14).map((row) => MediaItem(
+                id: (row['id'] as num?)?.toInt() ?? 0,
+                title: row['title'] as String? ?? 'Без названия',
+                posterPath: row['poster_path'] as String?,
+                mediaType: row['media_type'] as String? ?? 'movie',
+              )).where((e) => e.id > 0).toList();
+              if (items.isEmpty) return const SizedBox.shrink();
+              return section('Избранное', items);
+            },
+          ),
         ],
-      ]),
+      ),
     );
   }
 
   Widget _catalogPage() {
-    const sections=['Фильмы','Сериалы','Спорт','ТВ-каналы'];
-    final channels=_catalogSection=='ТВ-каналы', sport=_catalogSection=='Спорт';
+    const sections = ['Фильмы', 'Сериалы', 'Спорт', 'ТВ-каналы'];
+    final channels = _catalogSection == 'ТВ-каналы';
+    final sport = _catalogSection == 'Спорт';
     return Column(children: [
-      SizedBox(height:58, child: Row(children: [
-        for(final name in sections) Expanded(child: InkWell(
-          onTap: () { setState(() {
-            _catalogSection=name;
-            if(name=='Фильмы'){_type='movie';_genreId=null;}
-            if(name=='Сериалы'){_type='tv';_genreId=null;}
-            if(name=='Спорт'){_type='movie';_genreId=99;}
-            if(name=='ТВ-каналы')_genreId=null;
-          }); if(name!='ТВ-каналы'&&name!='Спорт')_applyFilters(); },
-          child: Container(alignment:Alignment.center,decoration:BoxDecoration(border:Border(bottom:BorderSide(
-            color:_catalogSection==name?const Color(0xFF079BE8):Colors.transparent,width:3))),
-            child:Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,
-              fontWeight:_catalogSection==name?FontWeight.w700:FontWeight.w400,
-              color:_catalogSection==name?Colors.white:Colors.white70))),
-        )),
+      SizedBox(height: 58, child: Row(children: [
+        for (final name in sections)
+          Expanded(child: InkWell(
+            onTap: () {
+              setState(() {
+                _catalogSection = name;
+                if (name == 'Фильмы') { _type = 'movie'; _genreId = null; }
+                if (name == 'Сериалы') { _type = 'tv'; _genreId = null; }
+                if (name == 'Спорт') { _type = 'movie'; _genreId = 99; }
+                if (name == 'ТВ-каналы') _genreId = null;
+              });
+              if (name == 'Фильмы' || name == 'Сериалы') _applyFilters();
+            },
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(
+                color: _catalogSection == name ? const Color(0xFF079BE8) : Colors.transparent,
+                width: 3,
+              ))),
+              child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13,
+                  fontWeight: _catalogSection == name ? FontWeight.w700 : FontWeight.w400,
+                  color: _catalogSection == name ? Colors.white : Colors.white70)),
+            ),
+          )),
       ])),
-      if(!channels&&!sport) Padding(padding:const EdgeInsets.fromLTRB(16,12,16,8),child:Row(children:[
-        Expanded(child:OutlinedButton.icon(
-          onPressed:()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF303A43),
-            builder:(ctx)=>SafeArea(child:Padding(padding:EdgeInsets.fromLTRB(16,18,16,MediaQuery.viewInsetsOf(ctx).bottom+20),
-              child:SingleChildScrollView(child:_filters())))),
-          icon:const Icon(Icons.tune_rounded,size:19),label:const Text('Фильтры'),
-          style:OutlinedButton.styleFrom(backgroundColor:const Color(0xFF303A43),foregroundColor:Colors.white,
-            side:BorderSide.none,shape:const StadiumBorder()))),
-        const SizedBox(width:10),
-        Expanded(child:PopupMenuButton<String>(
-          onSelected:(v){setState(()=>_sort=v);_applyFilters();},
-          itemBuilder:(_)=>const[
-            PopupMenuItem(value:'popularity.desc',child:Text('По популярности')),
-            PopupMenuItem(value:'vote_average.desc',child:Text('По рейтингу')),
-            PopupMenuItem(value:'primary_release_date.desc',child:Text('По новизне'))],
-          child:Container(height:42,padding:const EdgeInsets.symmetric(horizontal:14),
-            decoration:const BoxDecoration(color:Color(0xFF303A43),borderRadius:BorderRadius.all(Radius.circular(24))),
-            child:const Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-              Icon(Icons.sort_rounded,size:18),SizedBox(width:8),Text('Популярные'),SizedBox(width:6),Icon(Icons.keyboard_arrow_down)])))),
-      ])),
-      Expanded(child:channels
-        ? const Center(child:Padding(padding:EdgeInsets.all(28),child:Text(
+      if (!channels && !sport)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: Row(children: [
+            Expanded(child: OutlinedButton.icon(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context, isScrollControlled: true, backgroundColor: const Color(0xFF303A43),
+                builder: (ctx) => SafeArea(child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 18, 16, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+                  child: SingleChildScrollView(child: _filters()),
+                )),
+              ),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: const Text('Фильтры'),
+              style: OutlinedButton.styleFrom(backgroundColor: const Color(0xFF303A43),
+                foregroundColor: Colors.white, side: BorderSide.none, shape: const StadiumBorder()),
+            )),
+            const SizedBox(width: 7),
+            Expanded(child: PopupMenuButton<String>(
+              onSelected: (v) { setState(() => _sort = v); _applyFilters(); },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'popularity.desc', child: Text('По популярности')),
+                PopupMenuItem(value: 'vote_average.desc', child: Text('По рейтингу')),
+                PopupMenuItem(value: 'primary_release_date.desc', child: Text('По новизне')),
+              ],
+              child: Container(height: 42, padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: const BoxDecoration(color: Color(0xFF303A43),
+                  borderRadius: BorderRadius.all(Radius.circular(24))),
+                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.sort_rounded, size: 17), SizedBox(width: 5),
+                  Flexible(child: Text('Популярные', overflow: TextOverflow.ellipsis)),
+                  Icon(Icons.keyboard_arrow_down),
+                ]),
+            )),
+            const SizedBox(width: 7),
+            Expanded(child: OutlinedButton.icon(
+              onPressed: _loading ? null : _surpriseMe,
+              icon: const Icon(Icons.shuffle_rounded, size: 17),
+              label: const Text('Удиви меня', maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: OutlinedButton.styleFrom(backgroundColor: const Color(0xFF303A43),
+                foregroundColor: const Color(0xFF079BE8), side: BorderSide.none, shape: const StadiumBorder()),
+            )),
+          ]),
+        ),
+      Expanded(child: channels
+        ? const Center(child: Padding(padding: EdgeInsets.all(28), child: Text(
             'Раздел ТВ-каналов оформлен. Для воспроизведения каналов потребуется подключить источник телепрограммы.',
-            textAlign:TextAlign.center,style:TextStyle(color:Colors.white70,height:1.5))))
-        :sport
-          ? const Center(child:Padding(padding:EdgeInsets.all(28),child:Text(
-            'Спортивный раздел. Источник спортивных трансляций пока не подключён.',
-            textAlign:TextAlign.center,style:TextStyle(color:Colors.white70,height:1.5))))
-          :CustomScrollView(slivers:[SliverPadding(padding:const EdgeInsets.only(top:4),sliver:_grid())])),
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, height: 1.5))))
+        : sport
+          ? const Center(child: Padding(padding: EdgeInsets.all(28), child: Text(
+              'Спортивный раздел. Источник спортивных трансляций пока не подключён.',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, height: 1.5))))
+          : CustomScrollView(slivers: [SliverPadding(
+              padding: const EdgeInsets.only(top: 4), sliver: _grid())])),
     ]);
   }
 
