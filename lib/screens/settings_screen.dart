@@ -259,7 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (dialogContext) => AlertDialog(
           title: const Text('Доступно обновление KinoKino'),
           content: SingleChildScrollView(
-            child: Text('Найдена версия ${update.tag}. Приложение скачает архив и перезапустится автоматически.\n\n${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}'),
+            child: Text('Найдена версия ${update.tag}. ${Platform.isAndroid ? 'Скачаем APK и откроем системный установщик Android.' : 'Скачаем архив и обновим приложение.'}\\n\\n${update.notes.isEmpty ? 'Исправления и улучшения.' : update.notes}'),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Позже')),
