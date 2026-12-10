@@ -415,7 +415,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _homePage() {
-    final feature = _items.isEmpty ? null : _items.first;
     Widget genre(String title, IconData icon, int id) => Padding(
       padding: const EdgeInsets.only(right: 9),
       child: InkWell(
