@@ -12,7 +12,7 @@ class AppSettings {
     this.animationsEnabled = true,
     this.animationSpeed = 1.0,
     this.preferredAudioLanguage = 'auto',
-    this.preferredVideoQuality = 'auto',
+    this.preferredVideoQuality = '1080',
   });
   final String language;
   final bool notificationsEnabled;
@@ -76,6 +76,6 @@ class AppSettings {
     animationsEnabled: json['animationsEnabled'] as bool? ?? true,
     animationSpeed: (json['animationSpeed'] as num?)?.toDouble() ?? 1.0,
     preferredAudioLanguage: json['preferredAudioLanguage'] as String? ?? 'auto',
-    preferredVideoQuality: json['preferredVideoQuality'] as String? ?? 'auto',
+    preferredVideoQuality: json['preferredVideoQuality'] as String? ?? '1080',
   );
 }
