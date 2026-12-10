@@ -16,14 +16,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
         : _tab == 'ratings'
             ? await LocalDatabase.ratings()
             : await LocalDatabase.favorites();
-    // Older saved rows do not contain TMDB scores; hydrate them when opening the library.
+    // Older rows (especially ratings created before the media JSON column existed)
+    // may contain only an ID and a personal score. Restore all display metadata.
     await Future.wait(rows.map((row) async {
       final current = (row['vote_average'] as num?)?.toDouble() ?? 0;
       final id = (row['id'] as num?)?.toInt() ?? 0;
-      if (current > 0 || id <= 0) return;
+      final title = (row['title'] ?? '').toString().trim();
+      final hasTitle = title.isNotEmpty && title != 'Без названия';
+      if (id <= 0 || (current > 0 && hasTitle)) return;
       try {
         final type = row['media_type'] == 'tv' ? 'tv' : 'movie';
         final details = await TmdbService().details(id, type: type);
+        final resolvedTitle = (details['title'] ?? details['name'] ?? '').toString().trim();
+        if (resolvedTitle.isNotEmpty) row['title'] = resolvedTitle;
+        final poster = details['poster_path']?.toString();
+        if (poster != null && poster.isNotEmpty) row['poster_path'] = poster;
+        final releaseDate = (details['release_date'] ?? details['first_air_date'] ?? '').toString();
+        if (releaseDate.isNotEmpty) row['release_date'] = releaseDate;
         final score = (details['vote_average'] as num?)?.toDouble() ?? 0;
         if (score > 0) {
           row['vote_average'] = score;
