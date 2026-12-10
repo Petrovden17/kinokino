@@ -546,7 +546,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
-  // ignore: unused_element
   Future<void> _startPlayback() async {
     if (_searchingPlayback) return;
     String sourceTitle = _playbackSearchTitle;
@@ -824,11 +823,11 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 8, children: [
             FilledButton.icon(
-              onPressed: _resolvingKinopoisk ? null : _openKinoKino,
-              icon: _resolvingKinopoisk
+              onPressed: _searchingPlayback ? null : _startPlayback,
+              icon: _searchingPlayback
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.play_arrow),
-              label: const Text('Начать просмотр'),
+              label: Text(_searchingPlayback ? 'Ищем бесплатный источник…' : 'Начать просмотр'),
             ),
             OutlinedButton.icon(onPressed: () async {
               await LocalDatabase.setFavorite(item.id, item.title, item.posterPath, true, mediaType: _type);
