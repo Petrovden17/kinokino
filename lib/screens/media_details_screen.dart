@@ -51,6 +51,9 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   void initState() {
     super.initState();
     _load();
+    LocalDatabase.getRating(widget.item.id, mediaType: _type).then((value) {
+      if (mounted && value != null) setState(() => _rating = value);
+    }).catchError((_) {});
     LocalDatabase.recordOpen(widget.item.id, widget.item.title, widget.item.posterPath, mediaType: _type, releaseDate: widget.item.releaseDate).catchError((_) {});
   }
 
@@ -421,7 +424,13 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   }
   Future<void> _saveRating(double value) async {
     setState(() => _rating = value);
-    await LocalDatabase.setRating(widget.item.id, widget.item.title, widget.item.posterPath, value, mediaType: _type, releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? widget.item.releaseDate).toString());
+    await LocalDatabase.setRating(
+      widget.item.id, _displayTitle, (_details?['poster_path'] ?? widget.item.posterPath)?.toString(),
+      value, mediaType: _type,
+      releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? widget.item.releaseDate).toString(),
+      voteAverage: (_details?['vote_average'] as num?)?.toDouble() ?? widget.item.voteAverage,
+      voteCount: (_details?['vote_count'] as num?)?.toInt() ?? widget.item.voteCount,
+    );
   }
   Future<ArchiveVideo?> _resolveEpisodeSource(Map<String, dynamic> episode) async {
     final runtime = (episode['runtime'] as num?)?.toInt() ?? 0;
@@ -737,7 +746,13 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
               label: Text(_searchingPlayback ? 'Ищем бесплатный источник…' : 'Начать просмотр'),
             ),
             OutlinedButton.icon(onPressed: () async {
-              await LocalDatabase.setFavorite(item.id, item.title, item.posterPath, true, mediaType: _type, releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? item.releaseDate).toString());
+              await LocalDatabase.setFavorite(
+                item.id, _displayTitle, (_details?['poster_path'] ?? item.posterPath)?.toString(), true,
+                mediaType: _type,
+                releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? item.releaseDate).toString(),
+                voteAverage: (_details?['vote_average'] as num?)?.toDouble() ?? item.voteAverage,
+                voteCount: (_details?['vote_count'] as num?)?.toInt() ?? item.voteCount,
+              );
               if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Добавлено в избранное')));
             }, icon: const Icon(Icons.favorite), label: const Text('В избранное')),
           ]),
