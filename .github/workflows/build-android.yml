@@ -246,7 +246,7 @@ jobs:
           test -n "$ZIPALIGN"
           "$ZIPALIGN" -c -P 16 -v 4 build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload APK to private beta storage
+      - name: Upload APK in parts to private beta storage
         if: success()
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -261,19 +261,28 @@ jobs:
             --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
             --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
             --header "Content-Type: application/json" \
-            --data '{"id":"kinokino-beta","name":"kinokino-beta","public":false,"file_size_limit":262144000}')"
+            --data '{"id":"kinokino-beta","name":"kinokino-beta","public":false,"file_size_limit":52428800}')"
           case "$BUCKET_STATUS" in
             200|201|409) echo "Private beta bucket is ready ($BUCKET_STATUS)." ;;
             *) cat /tmp/beta-bucket.json; echo "Could not create or access beta bucket (HTTP $BUCKET_STATUS)."; exit 1 ;;
           esac
-          curl --retry 5 --retry-all-errors --retry-delay 5 --fail-with-body --silent --show-error \
-            --request POST \
-            "$BASE_URL/storage/v1/object/kinokino-beta/android/$BETA_BUILD/KinoKino-Android-APK.apk" \
-            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            --header "Content-Type: application/vnd.android.package-archive" \
-            --header "x-upsert: true" \
-            --data-binary @build/app/outputs/flutter-apk/app-release.apk
+          mkdir -p /tmp/kinokino-beta-parts
+          split --bytes=40m --numeric-suffixes=0 --suffix-length=3 \
+            build/app/outputs/flutter-apk/app-release.apk \
+            /tmp/kinokino-beta-parts/KinoKino-Android-APK.apk.part
+          for PART in /tmp/kinokino-beta-parts/KinoKino-Android-APK.apk.part*; do
+            NAME="$(basename "$PART")"
+            echo "Uploading $NAME ($(stat -c%s "$PART") bytes)"
+            curl --retry 5 --retry-all-errors --retry-delay 5 --fail-with-body --silent --show-error \
+              --request POST \
+              "$BASE_URL/storage/v1/object/kinokino-beta/android/$BETA_BUILD/$NAME" \
+              --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+              --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+              --header "Content-Type: application/octet-stream" \
+              --header "x-upsert: true" \
+              --data-binary "@$PART"
+          done
+          echo "Private beta APK uploaded in $(find /tmp/kinokino-beta-parts -type f | wc -l) parts."
       - name: Remove old public beta releases and tags
         if: success()
         env:
