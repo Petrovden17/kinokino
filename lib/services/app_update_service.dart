@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:open_filex/open_filex.dart';
 import 'beta_release_service.dart';
+import 'creator_service.dart';
 
 class AppUpdateInfo {
   const AppUpdateInfo({required this.tag, required this.downloadUrl, required this.notes});
@@ -20,6 +21,7 @@ class AppUpdateService {
 
   Future<AppUpdateInfo?> checkForUpdate() async {
     if (!Platform.isWindows && !Platform.isAndroid) return null;
+    if (!await CreatorService().isCreator()) return null;
     final release = await BetaReleaseService().latest();
     if (release == null) return null;
     final tag = (release['tag_name'] ?? '').toString();
