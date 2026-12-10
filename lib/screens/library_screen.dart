@@ -51,6 +51,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       posterPath: row['poster_path'] as String?,
       releaseDate: row['release_date'] as String? ?? '',
       mediaType: row['media_type'] as String? ?? 'movie',
+      voteAverage: (row['vote_average'] as num?)?.toDouble() ?? 0,
+      voteCount: (row['vote_count'] as num?)?.toInt() ?? 0,
     );
     await Navigator.push(context, MaterialPageRoute(builder: (_) => MediaDetailsScreen(item: item)));
     if (mounted) setState(() {});
@@ -76,9 +78,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return ListView.separated(itemCount: rows.length, separatorBuilder: (_, __) => const Divider(height: 1),
           itemBuilder: (context, i) {
             final row = rows[i];
-            final subtitle = _tab == 'favorites' ? 'В избранном'
-              : _tab == 'ratings' ? 'Твоя оценка: ${row['user_rating']}/10'
-              : 'Просмотрено: ${_formatDate(row['last_opened'])}';
+            final tmdbRating = (row['vote_average'] as num?)?.toDouble() ?? 0;
+            final score = tmdbRating > 0 ? ' ★ ${tmdbRating.toStringAsFixed(1)}' : '';
+            final subtitle = _tab == 'favorites' ? 'В избранном$score'
+              : _tab == 'ratings' ? 'Твоя оценка: ${row['user_rating']}/10$score'
+              : 'Просмотрено: ${_formatDate(row['last_opened'])}$score';
             final poster = row['poster_path'] as String?;
             return ListTile(onTap: () => _openRow(row),
               leading: SizedBox(width: 48, height: 68, child: poster == null
