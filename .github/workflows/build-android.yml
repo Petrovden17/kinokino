@@ -131,9 +131,14 @@ jobs:
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text(encoding="utf-8")
-          permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
-          if "android.permission.INTERNET" not in content:
-              content = content.replace("    <application", permission + "    <application", 1)
+          permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />\\n',
+              '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\\n',
+          ]
+          for permission in permissions:
+              permission_name = permission.split('"')[1]
+              if permission_name not in content:
+                  content = content.replace("    <application", permission + "    <application", 1)
 
           app_start = content.find("<application")
           app_end = content.find(">", app_start)
@@ -161,6 +166,7 @@ jobs:
               encoding="utf-8")
           PY
           grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
           grep -q 'android:allowBackup="true"' android/app/src/main/AndroidManifest.xml
 
       - name: Get Flutter dependencies
