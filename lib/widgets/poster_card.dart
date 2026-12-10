@@ -160,17 +160,17 @@ class _PosterCardState extends State<PosterCard> {
                             fontSize: 12,
                           ),
                         ),
-                        if (year.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            year,
-                            style: const TextStyle(
-                              color: AppTheme.aqua,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                        const SizedBox(height: 4),
+                        Row(children: [
+                          const Icon(Icons.star_outline_rounded, size: 15, color: Color(0xFF079BE8)),
+                          const SizedBox(width: 3),
+                          Text(item.voteAverage.toStringAsFixed(1),
+                            style: const TextStyle(color: Color(0xFF079BE8), fontSize: 11, fontWeight: FontWeight.w700)),
+                          if (year.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(year, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                          ],
+                        ]),
                       ],
                     ),
                   ),
