@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const Color background = Color(0xFF090A0C);
-  static const Color surface = Color(0xFF17181A);
-  static const Color surfaceRaised = Color(0xFF222326);
-  static const Color accent = Color(0xFFFFD21F);
-  static const Color gold = Color(0xFFFFD21F);
-  static const Color aqua = Color(0xFFB7B7B7);
+  static const Color background = Color(0xFF20282E);
+  static const Color surface = Color(0xFF2C363E);
+  static const Color surfaceRaised = Color(0xFF35414A);
+  static const Color accent = Color(0xFF20B8C8);
+  static const Color gold = Color(0xFF20B8C8);
+  static const Color aqua = Color(0xFF9AB9C0);
 
   static ThemeData get dark => darkWithAccent(accent);
 
