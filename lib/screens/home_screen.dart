@@ -437,20 +437,6 @@ class _HomeScreenState extends State<HomeScreen> {
           section('Популярные фильмы', movies.isNotEmpty ? movies : _items.take(14).toList()),
           section('Популярные сериалы', series),
           section('Популярное сейчас', _items.take(14).toList()),
-          Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 12), child: Row(children: [
-            const Expanded(child: Text('Жанры', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-            TextButton(onPressed: () => setState(() => _selectedTab = 1), child: const Text('Все')),
-          ])),
-          SizedBox(height: 48, child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
-            children: [
-              for (final g in const [('Боевики',28),('Комедии',35),('Драмы',18),('Фантастика',878),('Ужасы',27),('Триллеры',53)])
-                Padding(padding: const EdgeInsets.only(right: 8), child: ActionChip(
-                  label: Text(g.$1), backgroundColor: const Color(0xFF303A43), side: BorderSide.none,
-                  onPressed: () { setState(() { _genreId=g.$2; _type='all'; _selectedTab=1; }); _applyFilters(); },
-                )),
-            ],
-          )),
         ],
       ]),
     );
