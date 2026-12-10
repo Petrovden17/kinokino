@@ -779,6 +779,13 @@ class _HomeScreenState extends State<HomeScreen> {
         :'Вы вошли как $accountName. Ваш аккаунт и данные доступны в приложении.',
         style:const TextStyle(color:Colors.white70,fontSize:15,height:1.5)),
       const SizedBox(height:16),
+      Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(borderRadius:BorderRadius.circular(14),
+        gradient:const LinearGradient(colors:[Color(0xFF078E9C),Color(0xFF78B99C),Color(0xFFE7C76A)])),
+        child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('KinoKino',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.w900)),
+          SizedBox(height:6),Text('Твоя коллекция фильмов и сериалов — в одном месте.',
+            style:TextStyle(color:Colors.white,fontSize:14,height:1.4))])),
+      const SizedBox(height:20),
       if(user==null) FilledButton(
         style:FilledButton.styleFrom(backgroundColor:const Color(0xFF303A43),foregroundColor:Colors.white,
           minimumSize:const Size.fromHeight(54),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
@@ -791,13 +798,6 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(accountName,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17)),
             if(user.email!=null) Text(user.email!,style:const TextStyle(color:Colors.white60,fontSize:12)),
           ]))])),
-      const SizedBox(height:20),
-      Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(borderRadius:BorderRadius.circular(14),
-        gradient:const LinearGradient(colors:[Color(0xFF078E9C),Color(0xFF78B99C),Color(0xFFE7C76A)])),
-        child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('KinoKino',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.w900)),
-          SizedBox(height:6),Text('Твоя коллекция фильмов и сериалов — в одном месте.',
-            style:TextStyle(color:Colors.white,fontSize:14,height:1.4))])),
       const SizedBox(height:20),
       action(Icons.palette_outlined,'Вид приложения',()=>_openPage(SettingsScreen(service:widget.settingsService))),
       action(Icons.high_quality_outlined,'Предпочтительное качество',()=>_openPage(PreferredVideoQualityScreen(service:widget.settingsService))),
