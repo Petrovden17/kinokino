@@ -11,6 +11,7 @@ class MediaItem {
     this.popularity = 0,
     this.genreIds = const [],
     this.mediaType = 'movie',
+    this.originalLanguage = '',
   });
   final int id;
   final String title;
@@ -23,6 +24,7 @@ class MediaItem {
   final double popularity;
   final List<int> genreIds;
   final String mediaType;
+  final String originalLanguage;
 
   bool get hasRussianTitle => RegExp(r'[А-Яа-яЁё]').hasMatch(title);
 
@@ -64,6 +66,7 @@ class MediaItem {
     voteCount: (json['vote_count'] as num?)?.toInt() ?? 0,
     popularity: (json['popularity'] as num?)?.toDouble() ?? 0,
     genreIds: (json['genre_ids'] as List? ?? const []).whereType<num>().map((e) => e.toInt()).toList(),
+    originalLanguage: (json['original_language'] ?? '').toString(),
     mediaType: ((json['media_type']?.toString() == 'tv' || json.containsKey('first_air_date') || json.containsKey('number_of_episodes') || json.containsKey('name'))
       ? 'tv'
       : 'movie'),
