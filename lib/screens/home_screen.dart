@@ -557,7 +557,7 @@ class _HomeScreenState extends State<HomeScreen> {
           itemCount:rows.length,itemBuilder:(context,index){
             final row=rows[index];
             final item=MediaItem(id:(row['id'] as num?)?.toInt()??0,
-              title:row['title'] as String???'Без названия',posterPath:row['poster_path'] as String?,
+              title:row['title'] as String? ?? 'Без названия',posterPath:row['poster_path'] as String?,
               mediaType:row['media_type'] as String? ?? 'movie');
             return PosterCard(item:item,onTap:()=>_open(item));
           });
