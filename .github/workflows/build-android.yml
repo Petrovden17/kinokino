@@ -260,3 +260,5 @@ jobs:
 
 
 # Trigger Android build after playback analyzer cleanup
+
+# Rebuild Android after profile layout order adjustment
