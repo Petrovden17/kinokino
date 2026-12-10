@@ -691,6 +691,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     final cast = ((d['credits'] as Map?)?['cast'] as List? ?? const []).take(8).whereType<Map>().map((e) => e['name'].toString()).join(', ');
     final backdrop = d['backdrop_path'] ?? item.backdropPath;
     final poster = d['poster_path'] ?? item.posterPath;
+    final catalogueRating = (d['vote_average'] as num?)?.toDouble() ?? item.voteAverage;
     return Scaffold(
       appBar: AppBar(title: Text(_displayTitle)),
       body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(children: [
@@ -729,7 +730,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_displayTitle, style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 8),
-          final catalogueRating = (d['vote_average'] as num?)?.toDouble() ?? item.voteAverage;
           Wrap(spacing: 12, runSpacing: 4, children: [
             Chip(label: Text(item.mediaType == 'tv' ? 'Сериал' : 'Фильм')),
             if (item.releaseDate.isNotEmpty) Chip(label: Text(item.releaseDate.split('-').first)),
