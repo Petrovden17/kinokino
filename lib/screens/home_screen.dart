@@ -361,6 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => MediaDetailsScreen(
       item: item,
       tvMode: widget.tvMode,
+      preferredVideoQuality: widget.settingsService.settings.preferredVideoQuality,
     )));
     if (mounted) setState(() {});
   }
