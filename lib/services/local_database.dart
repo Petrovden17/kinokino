@@ -71,6 +71,7 @@ class LocalDatabase {
       'media_id': id,
       'media_type': mediaType,
       'rating': rating,
+      'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, onConflict: 'user_id,media_id,media_type');
   }
