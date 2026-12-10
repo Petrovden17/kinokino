@@ -169,8 +169,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 
   Future<void> _installBetaRelease() async {
-    if (!Platform.isWindows) {
-      setState(() => _notice = 'Установка бета-версий сейчас доступна только в Windows.');
+    if (!Platform.isWindows && !Platform.isAndroid) {
+      setState(() => _notice = 'Бета-обновления доступны на Android и Windows.');
       return;
     }
     final release = _betaRelease;
@@ -212,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(_betaLoading
               ? 'Проверяем тестовые сборки…'
               : release == null
-                  ? 'Пока нет опубликованной тестовой сборки. Новая бета появится после успешной сборки Windows.'
+                  ? 'Пока нет опубликованной тестовой сборки для этого устройства.'
                   : 'Последняя сборка: $name'),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -237,13 +237,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _checkForUpdates() async {
     if (_checkingUpdates) return;
-    if (!Platform.isWindows) {
-      setState(() => _notice = 'Автоматическая проверка обновлений доступна в Windows.');
+    if (!Platform.isWindows && !Platform.isAndroid) {
+      setState(() => _notice = 'Автоматическая проверка обновлений доступна на Android и Windows.');
       return;
     }
     setState(() {
       _checkingUpdates = true;
-      _notice = 'Проверяем обновления на GitHub…';
+      _notice = 'Проверяем закрытый канал бета-обновлений…';
     });
     try {
       final update = await _updates.checkForUpdate();
