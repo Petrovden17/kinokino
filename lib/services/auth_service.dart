@@ -30,9 +30,10 @@ class AuthService {
     // another profile.
     final user = _client.auth.currentUser;
     final suppliedName = displayName?.trim();
-    final metadataName = (user == null || user.id != userId)
-        ? null
-        : user.userMetadata['display_name']?.toString().trim();
+    final metadata = user?.userMetadata;
+    final metadataName = user?.id == userId
+        ? metadata?['display_name']?.toString().trim()
+        : null;
     final resolvedName = suppliedName != null && suppliedName.isNotEmpty
         ? suppliedName
         : metadataName;
