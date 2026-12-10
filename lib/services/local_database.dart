@@ -101,8 +101,6 @@ class LocalDatabase {
       Map<String, dynamic>.from(e as Map), ratingField: 'rating',
     )).toList();
   }
-}
-
   static Future<double?> getRating(int id, {String mediaType = 'movie'}) async {
     final row = await _client.from('ratings').select('rating')
       .eq('user_id', _userId).eq('media_id', id).eq('media_type', mediaType)
@@ -110,3 +108,4 @@ class LocalDatabase {
     final value = row?['rating'];
     return value is num ? value.toDouble() : double.tryParse('$value');
   }
+}
