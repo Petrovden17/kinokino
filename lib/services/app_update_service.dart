@@ -6,10 +6,16 @@ import 'beta_release_service.dart';
 import 'creator_service.dart';
 
 class AppUpdateInfo {
-  const AppUpdateInfo({required this.tag, required this.downloadUrl, required this.notes});
+  const AppUpdateInfo({
+    required this.tag,
+    required this.downloadUrl,
+    required this.notes,
+    this.downloadParts = const [],
+  });
   final String tag;
   final String downloadUrl;
   final String notes;
+  final List<String> downloadParts;
 }
 
 class AppUpdateService {
@@ -29,10 +35,17 @@ class AppUpdateService {
     if (build == null || build <= currentBuild) return null;
     final asset = release['beta_asset'];
     final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
-    if (url.isEmpty) return null;
+    final parts = asset is Map && asset['parts'] is List
+        ? (asset['parts'] as List)
+            .map((part) => part.toString())
+            .where((partUrl) => partUrl.isNotEmpty)
+            .toList()
+        : <String>[];
+    if (url.isEmpty && parts.isEmpty) return null;
     return AppUpdateInfo(
       tag: tag,
       downloadUrl: url,
+      downloadParts: parts,
       notes: (release['body'] ?? '').toString(),
     );
   }
@@ -41,7 +54,22 @@ class AppUpdateService {
     if (Platform.isAndroid) {
       final directory = await getApplicationSupportDirectory();
       final apkPath = '${directory.path}/KinoKino-${update.tag}.apk';
-      await _dio.download(update.downloadUrl, apkPath);
+      if (update.downloadParts.isNotEmpty) {
+        final output = File(apkPath).openWrite();
+        try {
+          for (var index = 0; index < update.downloadParts.length; index++) {
+            final partPath = '$apkPath.part$index';
+            await _dio.download(update.downloadParts[index], partPath);
+            final partFile = File(partPath);
+            await output.addStream(partFile.openRead());
+            await partFile.delete();
+          }
+        } finally {
+          await output.close();
+        }
+      } else {
+        await _dio.download(update.downloadUrl, apkPath);
+      }
       final result = await OpenFilex.open(
         apkPath,
         type: 'application/vnd.android.package-archive',
