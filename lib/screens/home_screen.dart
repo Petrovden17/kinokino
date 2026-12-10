@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:dpad/dpad.dart';
 import '../services/local_database.dart';
 import '../services/auth_service.dart';
@@ -18,6 +19,7 @@ import '../core/theme/app_theme.dart';
 import 'profiles_screen.dart';
 import 'auth_screen.dart';
 import 'settings_screen.dart';
+import 'preferred_video_quality_screen.dart';
 import 'library_screen.dart';
 import 'about_screen.dart';
 import 'media_details_screen.dart';
@@ -73,6 +75,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadHomeSections();
     _loadCreatorAccess();
     _loadRecentlyOpened();
+    _syncSignedInProfile();
+  }
+
+  Future<void> _syncSignedInProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    final displayName = user.userMetadata?['display_name']?.toString();
+    try {
+      await AuthService().ensureProfile(user.id, displayName);
+    } catch (e) {
+      debugPrint('[KinoKino] profile auto-create failed: $e');
+    }
   }
 
   Future<void> _loadHomeSections() async {
@@ -750,7 +764,11 @@ class _HomeScreenState extends State<HomeScreen> {
   ]);
 
   Widget _profilePage() {
-    final profile=widget.profileService.activeProfile;
+    final user = Supabase.instance.client.auth.currentUser;
+    final profileName = user?.userMetadata?['display_name']?.toString().trim();
+    final accountName = (profileName != null && profileName.isNotEmpty)
+        ? profileName
+        : (user?.email?.split('@').first ?? 'Пользователь');
     Widget action(IconData icon,String title,VoidCallback callback)=>Container(
       margin:const EdgeInsets.only(bottom:8),
       decoration:BoxDecoration(color:const Color(0xFF303A43),borderRadius:BorderRadius.circular(12)),
@@ -759,12 +777,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(padding:const EdgeInsets.fromLTRB(16,18,16,24),children:[
       const Center(child:Text('Профиль KinoKino',style:TextStyle(fontSize:23,fontWeight:FontWeight.w900))),
       const SizedBox(height:14),
-      Text(profile==null
+      Text(user==null
         ?'Войдите в аккаунт, чтобы синхронизировать избранное, историю просмотров и настройки между устройствами.'
-        :'Вы вошли как ${profile.name}. Ваши профили, избранное и история доступны в приложении.',
+        :'Вы вошли как $accountName. Ваш аккаунт и данные доступны в приложении.',
         style:const TextStyle(color:Colors.white70,fontSize:15,height:1.5)),
       const SizedBox(height:16),
-      if(profile==null) FilledButton(
+      if(user==null) FilledButton(
         style:FilledButton.styleFrom(backgroundColor:const Color(0xFF303A43),foregroundColor:Colors.white,
           minimumSize:const Size.fromHeight(54),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
         onPressed:()=>_openPage(AuthScreen(tvMode:widget.tvMode)),
@@ -772,8 +790,10 @@ class _HomeScreenState extends State<HomeScreen> {
       else Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(
         color:const Color(0xFF303A43),borderRadius:BorderRadius.circular(12)),
         child:Row(children:[const CircleAvatar(radius:26,child:Icon(Icons.person,size:30)),const SizedBox(width:14),
-          Expanded(child:Text(profile.name,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17))),
-          IconButton(onPressed:()=>_openPage(ProfilesScreen(service:widget.profileService)),icon:const Icon(Icons.swap_horiz_rounded))])),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(accountName,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17)),
+            if(user.email!=null) Text(user.email!,style:const TextStyle(color:Colors.white60,fontSize:12)),
+          ]))])),
       const SizedBox(height:20),
       Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(borderRadius:BorderRadius.circular(14),
         gradient:const LinearGradient(colors:[Color(0xFF078E9C),Color(0xFF78B99C),Color(0xFFE7C76A)])),
@@ -783,14 +803,14 @@ class _HomeScreenState extends State<HomeScreen> {
             style:TextStyle(color:Colors.white,fontSize:14,height:1.4))])),
       const SizedBox(height:20),
       action(Icons.palette_outlined,'Вид приложения',()=>_openPage(SettingsScreen(service:widget.settingsService))),
-      action(Icons.high_quality_outlined,'Предпочтительное качество',()=>_openPage(SettingsScreen(service:widget.settingsService))),
+      action(Icons.high_quality_outlined,'Предпочтительное качество',()=>_openPage(PreferredVideoQualityScreen(service:widget.settingsService))),
       action(Icons.share_outlined,'Рекомендовать KinoKino',(){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Спасибо, что делишься KinoKino!')));}),
       action(Icons.people_outline,'Профили',()=>_openPage(ProfilesScreen(service:widget.profileService))),
       action(Icons.history_rounded,'История просмотров',()=>_openPage(const LibraryScreen())),
       action(Icons.info_outline,'О приложении',()=>_openPage(const AboutScreen())),
       if(_isCreator)action(Icons.admin_panel_settings_outlined,'Панель создателя',()=>_openPage(const CreatorConsoleScreen())),
-      if(profile!=null)action(Icons.logout_rounded,'Выйти',()async{await AuthService().signOut();if(mounted)setState((){});}),
+      if(user!=null)action(Icons.logout_rounded,'Выйти',()async{await AuthService().signOut();if(mounted)setState((){});}),
     ]);
   }
 
