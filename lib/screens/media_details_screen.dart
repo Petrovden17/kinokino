@@ -54,7 +54,11 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     LocalDatabase.getRating(widget.item.id, mediaType: _type).then((value) {
       if (mounted && value != null) setState(() => _rating = value);
     }).catchError((_) {});
-    LocalDatabase.recordOpen(widget.item.id, widget.item.title, widget.item.posterPath, mediaType: _type, releaseDate: widget.item.releaseDate).catchError((_) {});
+    LocalDatabase.recordOpen(
+      widget.item.id, widget.item.title, widget.item.posterPath,
+      mediaType: _type, releaseDate: widget.item.releaseDate,
+      voteAverage: widget.item.voteAverage, voteCount: widget.item.voteCount,
+    ).catchError((_) {});
   }
 
   int _yearFromDetails(Map<String, dynamic>? details, String fallbackDate) {
@@ -423,14 +427,25 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     );
   }
   Future<void> _saveRating(double value) async {
-    setState(() => _rating = value);
-    await LocalDatabase.setRating(
-      widget.item.id, _displayTitle, (_details?['poster_path'] ?? widget.item.posterPath)?.toString(),
-      value, mediaType: _type,
-      releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? widget.item.releaseDate).toString(),
-      voteAverage: (_details?['vote_average'] as num?)?.toDouble() ?? widget.item.voteAverage,
-      voteCount: (_details?['vote_count'] as num?)?.toInt() ?? widget.item.voteCount,
-    );
+    try {
+      await LocalDatabase.setRating(
+        widget.item.id, _displayTitle, (_details?['poster_path'] ?? widget.item.posterPath)?.toString(),
+        value, mediaType: _type,
+        releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? widget.item.releaseDate).toString(),
+        voteAverage: (_details?['vote_average'] as num?)?.toDouble() ?? widget.item.voteAverage,
+        voteCount: (_details?['vote_count'] as num?)?.toInt() ?? widget.item.voteCount,
+      );
+      if (!mounted) return;
+      setState(() => _rating = value);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Оценка сохранена')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить оценку: $e')),
+      );
+    }
   }
   Future<ArchiveVideo?> _resolveEpisodeSource(Map<String, dynamic> episode) async {
     final runtime = (episode['runtime'] as num?)?.toInt() ?? 0;
