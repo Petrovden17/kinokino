@@ -264,3 +264,5 @@ jobs:
 # Rebuild Android after profile layout order adjustment
 
 # Trigger Android build after removing the unused Kinopoisk ID variable
+
+# Trigger Android build for immediate player launch and bounded source lookup
