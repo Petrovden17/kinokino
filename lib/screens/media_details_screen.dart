@@ -729,9 +729,14 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_displayTitle, style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 8),
-          Wrap(spacing: 12, children: [
+          final catalogueRating = (d['vote_average'] as num?)?.toDouble() ?? item.voteAverage;
+          Wrap(spacing: 12, runSpacing: 4, children: [
             Chip(label: Text(item.mediaType == 'tv' ? 'Сериал' : 'Фильм')),
             if (item.releaseDate.isNotEmpty) Chip(label: Text(item.releaseDate.split('-').first)),
+            if (catalogueRating > 0) Chip(
+              avatar: const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
+              label: Text(catalogueRating.toStringAsFixed(1)),
+            ),
             if (_type == 'movie' && (_details?['runtime'] as num? ?? 0) > 0) Chip(label: Text('${_details!['runtime']} мин.')),
           ]),
           if (genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(genres)),
