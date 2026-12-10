@@ -33,7 +33,8 @@ class AppUpdateService {
     final release = await BetaReleaseService().latest();
     if (release == null) return null;
     final tag = (release['tag_name'] ?? '').toString();
-    final match = RegExp(r'^beta-(\\d+)
+    final match = RegExp(r'^beta-(\d+)$').firstMatch(tag);
+    final build = int.tryParse(match?.group(1) ?? '');
     if (build == null || build <= currentBuild) return null;
     final asset = release['beta_asset'];
     final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
