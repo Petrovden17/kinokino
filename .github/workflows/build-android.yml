@@ -246,6 +246,14 @@ jobs:
           test -n "$ZIPALIGN"
           "$ZIPALIGN" -c -P 16 -v 4 build/app/outputs/flutter-apk/app-release.apk
 
+      - name: Attach installable APK to GitHub Actions
+        uses: actions/upload-artifact@v6
+        with:
+          name: KinoKino-Android-APK-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload APK in parts to private beta storage
         if: success()
         env:
