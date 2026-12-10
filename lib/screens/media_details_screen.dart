@@ -540,6 +540,48 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
+  Future<ArchiveVideo?> _resolveInitialPlaybackSource({
+    required String sourceTitle,
+    required int expectedRuntime,
+    required int expectedYear,
+    Map<String, dynamic>? selectedEpisode,
+  }) async {
+    final archive = InternetArchiveService();
+    final cancelToken = CancelToken();
+    try {
+      final source = await archive.findLicensedVideo(
+        sourceTitle,
+        expectedRuntimeMinutes: expectedRuntime,
+        expectedYear: expectedYear,
+        displayTitle: _displayTitle,
+        preferredLanguage: _preferredArchiveLanguage,
+        seriesTitle: _type == 'tv' ? _displayTitle : null,
+        seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
+        episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
+        cancelToken: cancelToken,
+      ).timeout(const Duration(seconds: 35), onTimeout: () {
+        cancelToken.cancel('Поиск источника превысил лимит времени');
+        return null;
+      });
+      if (source != null) return source;
+      if (!mounted) return null;
+      final commonsToken = CancelToken();
+      return await archive.findCommonsVideo(
+        sourceTitle,
+        expectedRuntimeMinutes: expectedRuntime,
+        expectedYear: expectedYear,
+        displayTitle: _displayTitle,
+        cancelToken: commonsToken,
+      ).timeout(const Duration(seconds: 15), onTimeout: () {
+        commonsToken.cancel('Поиск Commons превысил лимит времени');
+        return null;
+      });
+    } catch (e) {
+      debugPrint('[KinoKino] initial playback source lookup failed: $e');
+      return null;
+    }
+  }
+
   Future<void> _startPlayback() async {
     if (_searchingPlayback) return;
     String sourceTitle = _playbackSearchTitle;
@@ -551,12 +593,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       if (!mounted) return;
       selectedEpisode ??= await _chooseEpisode();
       if (!mounted) return;
-      if (selectedEpisode == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Не удалось определить вышедшую серию. Выбери сезон и серию вручную.'),
-        ));
-        return;
-      }
+      if (selectedEpisode == null) return;
       sourceTitle = (selectedEpisode['name'] ?? '').toString();
       expectedRuntime = (selectedEpisode['runtime'] as num?)?.toInt() ?? 0;
       final episodeDate = (selectedEpisode['air_date'] ?? '').toString();
@@ -568,127 +605,31 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       ));
       return;
     }
-    final cancelToken = CancelToken();
+
+    final episodeForPlayer = selectedEpisode;
+    final playerTitle = episodeForPlayer == null
+        ? _displayTitle
+        : '$_displayTitle · S${(episodeForPlayer['season_number'] as num?)?.toInt() ?? 1}E${(episodeForPlayer['episode_number'] as num?)?.toInt() ?? 1} — ${episodeForPlayer['name'] ?? ''}';
     setState(() => _searchingPlayback = true);
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => WillPopScope(
-        onWillPop: () async {
-          cancelToken.cancel('Пользователь вернулся назад');
-          return true;
-        },
-        child: AlertDialog(
-        content: const Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Expanded(child: Text('Подготавливаем просмотр…')),
-        ]),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              cancelToken.cancel('Пользователь отменил поиск');
-              Navigator.of(dialogContext).pop();
-            },
-            icon: const Icon(Icons.arrow_back),
-            label: const Text('Назад'),
-          ),
-        ],
-      )),
-    );
-    var dialogClosed = false;
     try {
-      final archive = InternetArchiveService();
-      var source = await archive.findLicensedVideo(
-        sourceTitle,
-        expectedRuntimeMinutes: expectedRuntime,
-        expectedYear: expectedYear,
-        displayTitle: _displayTitle,
-        preferredLanguage: _preferredArchiveLanguage,
-        seriesTitle: _type == 'tv' ? _displayTitle : null,
-        seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
-        episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
-        cancelToken: cancelToken,
-      );
-      // Try the localized display title too: public archives often catalogue
-      // dubbed releases under their translated title rather than the original.
-      if (source == null && sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
-        source = await archive.findLicensedVideo(
-          _displayTitle,
-          expectedRuntimeMinutes: expectedRuntime,
-          expectedYear: expectedYear,
-          displayTitle: _displayTitle,
-          preferredLanguage: widget.preferredAudioLanguage,
-          seriesTitle: _type == 'tv' ? _displayTitle : null,
-          seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
-          episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
-          cancelToken: cancelToken,
-        );
-      }
-      if (source == null) {
-        source = await archive.findCommonsVideo(
-          sourceTitle,
-          expectedRuntimeMinutes: expectedRuntime,
-          expectedYear: expectedYear,
-          displayTitle: _displayTitle,
-          cancelToken: cancelToken,
-        );
-      }
-      if (source == null && sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
-        source = await archive.findCommonsVideo(
-          _displayTitle,
-          expectedRuntimeMinutes: expectedRuntime,
-          expectedYear: expectedYear,
-          displayTitle: _displayTitle,
-          cancelToken: cancelToken,
-        );
-      }
-      if (!mounted || cancelToken.isCancelled) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      dialogClosed = true;
-      if (source == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Встроенный плеер пока не нашёл доступный легальный видеопоток.'),
-        ));
-        return;
-      }
-      final playableSource = source;
-      final approved = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(_type == 'tv' ? 'Вариант серии найден' : 'Вариант фильма найден'),
-          content: Text(
-            'Название в архиве: ${playableSource.archiveTitle}\n'
-            'Год в метаданных: ${playableSource.releaseYear}\n'
-            'Длительность: ${playableSource.durationSeconds > 0 ? '${(playableSource.durationSeconds / 60).round()} мин.' : 'не указана'}\n'
-            'Лицензия: ${playableSource.license}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Не то видео'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(_type == 'tv' ? 'Это та серия' : 'Это тот фильм'),
-            ),
-          ],
-        ),
-      );
-      if (approved != true || !mounted) return;
       await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
         tvMode: widget.tvMode,
-        streamUrl: playableSource.url.toString(),
-        title: selectedEpisode == null ? _displayTitle : '$_displayTitle · S${(selectedEpisode['season_number'] as num?)?.toInt() ?? 1}E${(selectedEpisode['episode_number'] as num?)?.toInt() ?? 1} — ${selectedEpisode['name'] ?? ''}',
-        variants: playableSource.variants,
+        streamUrl: '',
+        title: playerTitle,
         preferredVideoQuality: widget.preferredVideoQuality,
+        onResolveInitialSource: () => _resolveInitialPlaybackSource(
+          sourceTitle: sourceTitle,
+          expectedRuntime: expectedRuntime,
+          expectedYear: expectedYear,
+          selectedEpisode: episodeForPlayer,
+        ),
         onChooseEpisode: _type == 'tv' ? _chooseEpisode : null,
         onResolveEpisode: _type == 'tv' ? _resolveEpisodeSource : null,
         onResolveAudio: (language) async {
-          final isEpisode = selectedEpisode != null;
-          final title = isEpisode ? (selectedEpisode['name'] ?? '').toString() : _playbackSearchTitle;
-          final runtime = isEpisode ? (selectedEpisode['runtime'] as num?)?.toInt() ?? 0 : expectedRuntime;
-          final date = isEpisode ? (selectedEpisode['air_date'] ?? '').toString() : '';
+          final isEpisode = episodeForPlayer != null;
+          final title = isEpisode ? (episodeForPlayer['name'] ?? '').toString() : _playbackSearchTitle;
+          final runtime = isEpisode ? (episodeForPlayer['runtime'] as num?)?.toInt() ?? 0 : expectedRuntime;
+          final date = isEpisode ? (episodeForPlayer['air_date'] ?? '').toString() : '';
           final year = isEpisode ? int.tryParse(date.length >= 4 ? date.substring(0, 4) : '') ?? _releaseYear : _releaseYear;
           final languageCode = language == 'original' ? (_details?['original_language']?.toString() ?? 'auto') : language;
           return InternetArchiveService().findLicensedVideo(
@@ -698,18 +639,11 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
             displayTitle: _displayTitle,
             preferredLanguage: languageCode,
             seriesTitle: isEpisode ? _displayTitle : null,
-            seasonNumber: isEpisode ? (selectedEpisode['season_number'] as num?)?.toInt() : null,
-            episodeNumber: isEpisode ? (selectedEpisode['episode_number'] as num?)?.toInt() : null,
-          );
+            seasonNumber: isEpisode ? (episodeForPlayer['season_number'] as num?)?.toInt() : null,
+            episodeNumber: isEpisode ? (episodeForPlayer['episode_number'] as num?)?.toInt() : null,
+          ).timeout(const Duration(seconds: 35), onTimeout: () => null);
         },
       )));
-    } catch (e) {
-      if (!mounted) return;
-      if (cancelToken.isCancelled) return;
-      if (!dialogClosed) Navigator.of(context, rootNavigator: true).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Не удалось подготовить источник видео. Попробуйте ещё раз.')),
-      );
     } finally {
       if (mounted) setState(() => _searchingPlayback = false);
     }
