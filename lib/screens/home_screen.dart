@@ -13,6 +13,7 @@ import '../services/settings_service.dart';
 import '../widgets/poster_card.dart';
 import '../core/theme/app_theme.dart';
 import 'profiles_screen.dart';
+import 'auth_screen.dart';
 import 'settings_screen.dart';
 import 'library_screen.dart';
 import 'about_screen.dart';
@@ -46,6 +47,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _genreId;
   double _minRating = 0;
   int _selectedTab = 0;
+  String _mySection = 'favorites';
+  String _catalogSection = 'Фильмы';
 
   String get _apiType => _type == 'tv' || _type == 'animated_tv' ? 'tv' : 'movie';
   int? get _effectiveGenre => _type == 'animation' || _type == 'animated_tv' ? 16 : _genreId;
@@ -415,155 +418,201 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _homePage() {
-    Widget genre(String title, IconData icon, int id) => Padding(
-      padding: const EdgeInsets.only(right: 9),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(13),
-        onTap: () { setState(() { _genreId = id; _type = 'all'; _selectedTab = 1; }); _applyFilters(); },
-        child: Container(width: 112, padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFF2C363E), borderRadius: BorderRadius.circular(13)),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: const Color(0xFF20B8C8)), const SizedBox(height: 5),
-            Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-          ]),
-        ),
-      ),
+    final movies = _items.where((item) => item.mediaType == 'movie').take(14).toList();
+    final series = _items.where((item) => item.mediaType == 'tv').take(14).toList();
+    Widget section(String title, List<MediaItem> items) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
+          child: Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+            Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 22)])),
+        if (items.isNotEmpty) _strip(items),
+      ],
     );
-    final tvLayout = MediaQuery.sizeOf(context).width >= 900;
-    return CustomScrollView(slivers: [
-      SliverToBoxAdapter(child: Padding(
-        padding: EdgeInsets.fromLTRB(tvLayout ? 32 : 18, tvLayout ? 22 : 12, tvLayout ? 28 : 14, tvLayout ? 22 : 14),
-        child: Row(children: [
-          Text('KinoKino', style: TextStyle(fontSize: tvLayout ? 32 : 25, fontWeight: FontWeight.w900)),
-          const Spacer(),
-          IconButton(
-            tooltip: 'Удиви меня',
-            onPressed: _surpriseMe,
-            icon: const Icon(Icons.casino_outlined, color: Color(0xFF20B8C8)),
-          ),
-          IconButton(onPressed: () => setState(() => _selectedTab = 2), icon: const Icon(Icons.search)),
-          IconButton(onPressed: () => _openPage(SettingsScreen(service: widget.settingsService)), icon: const Icon(Icons.settings_outlined)),
-        ]),
-      )),
-      SliverToBoxAdapter(child: _heading('Популярные фильмы')),
-      if (_loading && _items.isEmpty)
-        const SliverToBoxAdapter(child: SizedBox(height: 150, child: Center(child: CircularProgressIndicator())))
-      else
-        SliverToBoxAdapter(child: _strip(
-          (_items.where((item) => item.mediaType == 'movie').toList().isNotEmpty
-            ? _items.where((item) => item.mediaType == 'movie').take(12).toList()
-            : _items.take(12).toList()),
-        )),
-      SliverToBoxAdapter(child: _heading('Популярные сериалы')),
-      SliverToBoxAdapter(child: _strip(
-        (_items.where((item) => item.mediaType == 'tv').toList().isNotEmpty
-          ? _items.where((item) => item.mediaType == 'tv').take(12).toList()
-          : _items.skip(12).take(12).toList()),
-      )),
-      SliverToBoxAdapter(child: _heading('Подборки')),
-      SliverToBoxAdapter(child: SizedBox(height: 88, child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 14), scrollDirection: Axis.horizontal,
-        children: [
-          genre('Боевики', Icons.bolt, 28), genre('Комедии', Icons.mood, 35),
-          genre('Драмы', Icons.theater_comedy, 18), genre('Фантастика', Icons.rocket_launch, 878),
-          genre('Ужасы', Icons.dark_mode, 27), genre('Триллеры', Icons.visibility, 53),
+    return RefreshIndicator(
+      onRefresh: _loadTrending,
+      child: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+        Padding(padding: const EdgeInsets.fromLTRB(18, 14, 14, 2), child: Row(children: [
+          const Expanded(child: Text('KinoKino', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
+          IconButton(tooltip: 'Удиви меня', onPressed: _surpriseMe, icon: const Icon(Icons.shuffle_rounded, color: Color(0xFF079BE8))),
+          IconButton(tooltip: 'Поиск', onPressed: () => setState(() => _selectedTab = 3), icon: const Icon(Icons.search_rounded)),
+        ])),
+        if (_loading && _items.isEmpty) const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()))
+        else if (_error != null) Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
+        else ...[
+          section('Популярные фильмы', movies.isNotEmpty ? movies : _items.take(14).toList()),
+          section('Популярные сериалы', series),
+          section('Популярное сейчас', _items.take(14).toList()),
+          Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 12), child: Row(children: [
+            const Expanded(child: Text('Жанры', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+            TextButton(onPressed: () => setState(() => _selectedTab = 1), child: const Text('Все')),
+          ])),
+          SizedBox(height: 48, child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
+            children: [
+              for (final g in const [('Боевики',28),('Комедии',35),('Драмы',18),('Фантастика',878),('Ужасы',27),('Триллеры',53)])
+                Padding(padding: const EdgeInsets.only(right: 8), child: ActionChip(
+                  label: Text(g.$1), backgroundColor: const Color(0xFF303A43), side: BorderSide.none,
+                  onPressed: () { setState(() { _genreId=g.$2; _type='all'; _selectedTab=1; }); _applyFilters(); },
+                )),
+            ],
+          )),
         ],
-      ))),
-      SliverToBoxAdapter(child: _heading('Популярные новинки')),
-      if (_loading) const SliverToBoxAdapter(child: SizedBox(height: 150, child: Center(child: CircularProgressIndicator())))
-      else if (_items.isNotEmpty) SliverToBoxAdapter(child: _strip(_items.take(12).toList())),
-      SliverToBoxAdapter(child: _heading('Популярное сейчас')),
-      if (_items.length > 12) SliverToBoxAdapter(child: _strip(_items.skip(12).take(12).toList())),
-      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ]),
+    );
+  }
+
+  Widget _catalogPage() {
+    const sections=['Фильмы','Сериалы','Спорт','ТВ-каналы'];
+    final channels=_catalogSection=='ТВ-каналы', sport=_catalogSection=='Спорт';
+    return Column(children: [
+      SizedBox(height:58, child: Row(children: [
+        for(final name in sections) Expanded(child: InkWell(
+          onTap: () { setState(() {
+            _catalogSection=name;
+            if(name=='Фильмы'){_type='movie';_genreId=null;}
+            if(name=='Сериалы'){_type='tv';_genreId=null;}
+            if(name=='Спорт'){_type='movie';_genreId=99;}
+            if(name=='ТВ-каналы')_genreId=null;
+          }); if(name!='ТВ-каналы'&&name!='Спорт')_applyFilters(); },
+          child: Container(alignment:Alignment.center,decoration:BoxDecoration(border:Border(bottom:BorderSide(
+            color:_catalogSection==name?const Color(0xFF079BE8):Colors.transparent,width:3))),
+            child:Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,
+              fontWeight:_catalogSection==name?FontWeight.w700:FontWeight.w400,
+              color:_catalogSection==name?Colors.white:Colors.white70))),
+        )),
+      ])),
+      if(!channels&&!sport) Padding(padding:const EdgeInsets.fromLTRB(16,12,16,8),child:Row(children:[
+        Expanded(child:OutlinedButton.icon(
+          onPressed:()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF303A43),
+            builder:(ctx)=>SafeArea(child:Padding(padding:EdgeInsets.fromLTRB(16,18,16,MediaQuery.viewInsetsOf(ctx).bottom+20),
+              child:SingleChildScrollView(child:_filters())))),
+          icon:const Icon(Icons.tune_rounded,size:19),label:const Text('Фильтры'),
+          style:OutlinedButton.styleFrom(backgroundColor:const Color(0xFF303A43),foregroundColor:Colors.white,
+            side:BorderSide.none,shape:const StadiumBorder()))),
+        const SizedBox(width:10),
+        Expanded(child:PopupMenuButton<String>(
+          onSelected:(v){setState(()=>_sort=v);_applyFilters();},
+          itemBuilder:(_)=>const[
+            PopupMenuItem(value:'popularity.desc',child:Text('По популярности')),
+            PopupMenuItem(value:'vote_average.desc',child:Text('По рейтингу')),
+            PopupMenuItem(value:'primary_release_date.desc',child:Text('По новизне'))],
+          child:Container(height:42,padding:const EdgeInsets.symmetric(horizontal:14),
+            decoration:const BoxDecoration(color:Color(0xFF303A43),borderRadius:BorderRadius.all(Radius.circular(24))),
+            child:const Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+              Icon(Icons.sort_rounded,size:18),SizedBox(width:8),Text('Популярные'),SizedBox(width:6),Icon(Icons.keyboard_arrow_down)])))),
+      ])),
+      Expanded(child:channels
+        ? const Center(child:Padding(padding:EdgeInsets.all(28),child:Text(
+            'Раздел ТВ-каналов оформлен. Для воспроизведения каналов потребуется подключить источник телепрограммы.',
+            textAlign:TextAlign.center,style:TextStyle(color:Colors.white70,height:1.5))))
+        :sport
+          ? const Center(child:Padding(padding:EdgeInsets.all(28),child:Text(
+            'Спортивный раздел. Источник спортивных трансляций пока не подключён.',
+            textAlign:TextAlign.center,style:TextStyle(color:Colors.white70,height:1.5))))
+          :CustomScrollView(slivers:[SliverPadding(padding:const EdgeInsets.only(top:4),sliver:_grid())])),
     ]);
   }
 
-  Widget _catalogPage() => CustomScrollView(slivers: [
-    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(18, 20, 18, 8),
-      child: Text('Каталог', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)))),
-    SliverToBoxAdapter(child: _filters()),
-    SliverToBoxAdapter(child: _heading('Фильмы и сериалы')),
-    _grid(),
+  Widget _searchPage() => Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(18,18,18,12),child:Row(children:[
+      const Expanded(child:Text('Поиск',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900))),
+      IconButton(onPressed:(){_search.clear();_loadTrending();setState((){});},icon:const Icon(Icons.close_rounded))])),
+    Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:TextField(
+      controller:_search,textInputAction:TextInputAction.search,onSubmitted:_searchMedia,
+      decoration:InputDecoration(hintText:'Фильм, сериал или актёр',prefixIcon:const Icon(Icons.search_rounded),
+        suffixIcon:IconButton(onPressed:()=>_searchMedia(_search.text),icon:const Icon(Icons.arrow_forward_rounded))))),
+    if(_search.text.isEmpty) const Padding(padding:EdgeInsets.fromLTRB(18,18,18,8),
+      child:Align(alignment:Alignment.centerLeft,child:Text('Популярное сейчас',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)))),
+    Expanded(child:CustomScrollView(slivers:[
+      if(_search.text.isEmpty) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:14),
+        child:Wrap(spacing:8,runSpacing:4,children:[
+          for(final g in const [('Боевики',28),('Комедии',35),('Драмы',18),('Фантастика',878),('Ужасы',27)])
+            ActionChip(label:Text(g.$1),onPressed:(){setState(()=>_genreId=g.$2);_applyFilters();})]))),
+      _grid(),
+    ])),
   ]);
 
-  Widget _searchPage() => CustomScrollView(slivers: [
-    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(18, 20, 18, 16),
-      child: Text('Поиск', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)))),
-    SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: TextField(controller: _search, textInputAction: TextInputAction.search, onSubmitted: _searchMedia,
-        decoration: InputDecoration(hintText: 'Введите название фильма...', prefixIcon: const Icon(Icons.search),
-          suffixIcon: IconButton(onPressed: () { _search.clear(); _loadTrending(); }, icon: const Icon(Icons.close)))))),
-    SliverToBoxAdapter(child: _heading('Быстрые жанры')),
-    SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Wrap(spacing: 8, runSpacing: 8,
-      children: [
-        for (final g in const [('Боевики',28),('Комедии',35),('Драмы',18),('Фантастика',878),('Ужасы',27),('Триллеры',53)])
-          ActionChip(label: Text(g.$1), backgroundColor: const Color(0xFF2C363E), side: BorderSide.none,
-            onPressed: () { setState(() { _genreId = g.$2; _type = 'all'; _selectedTab = 1; }); _applyFilters(); }),
-      ]))),
-    SliverToBoxAdapter(child: _heading(_search.text.isEmpty ? 'Популярное' : 'Результаты поиска')),
-    _grid(),
-  ]);
-
-  Widget _favoritesPage() => CustomScrollView(slivers: [
-    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(18, 20, 18, 12),
-      child: Text('Избранное', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)))),
-    SliverToBoxAdapter(child: FutureBuilder<List<Map<String, Object?>>>(
-      future: LocalDatabase.favorites(),
-      builder: (context, snap) {
-        if (!snap.hasData) return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
-        final rows = snap.data!;
-        if (rows.isEmpty) return const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('Здесь пока пусто. Добавляй фильмы в избранное.')));
-        return Column(children: rows.map((row) {
-          final poster = row['poster_path'] as String?;
-          final item = MediaItem(id: (row['id'] as num?)?.toInt() ?? 0,
-            title: row['title'] as String? ?? 'Без названия', posterPath: poster,
-            mediaType: row['media_type'] as String? ?? 'movie');
-          return ListTile(onTap: () => _open(item), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 52, height: 70,
-              child: poster == null ? const ColoredBox(color: Color(0xFF2C363E), child: Icon(Icons.movie))
-                : CachedNetworkImage(imageUrl: 'https://image.tmdb.org/t/p/w185${poster}', fit: BoxFit.cover))),
-            title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(item.mediaType == 'tv' ? 'Сериал' : 'Фильм'),
-            trailing: const Icon(Icons.chevron_right));
-        }).toList());
-      },
-    )),
+  Widget _favoritesPage() => Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(18,18,18,10),child:Row(children:[
+      const Expanded(child:Text('Моё',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900))),
+      IconButton(onPressed:()=>_openPage(const LibraryScreen()),icon:const Icon(Icons.history_rounded))])),
+    Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
+      for(final e in const [('favorites','Избранное'),('history','Просмотренное')])
+        Expanded(child:Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(
+          label:Center(child:Text(e.$2)),selected:_mySection==e.$1,
+          onSelected:(_)=>setState(()=>_mySection=e.$1),showCheckmark:false,
+          selectedColor:const Color(0xFF079BE8).withValues(alpha:.22),
+          backgroundColor:const Color(0xFF303A43),side:BorderSide.none)))])),
+    Expanded(child:FutureBuilder<List<Map<String,Object?>>>(
+      key:ValueKey(_mySection),future:_mySection=='history'?LocalDatabase.history():LocalDatabase.favorites(),
+      builder:(context,snap){
+        if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+        final rows=snap.data!;
+        if(rows.isEmpty)return Center(child:Text(_mySection=='history'
+          ?'Здесь появятся просмотренные фильмы и сериалы.':'Добавляй фильмы и сериалы в избранное.'));
+        return GridView.builder(padding:const EdgeInsets.fromLTRB(14,16,14,24),
+          gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount:3,childAspectRatio:.52,crossAxisSpacing:12,mainAxisSpacing:14),
+          itemCount:rows.length,itemBuilder:(context,index){
+            final row=rows[index];
+            final item=MediaItem(id:(row['id'] as num?)?.toInt()??0,
+              title:row['title'] as String???'Без названия',posterPath:row['poster_path'] as String?,
+              mediaType:row['media_type'] as String? ?? 'movie');
+            return PosterCard(item:item,onTap:()=>_open(item));
+          });
+      })),
   ]);
 
   Widget _profilePage() {
-    final profile = widget.profileService.activeProfile;
-    Widget action(IconData icon, String title, VoidCallback callback) => ListTile(
-      leading: Icon(icon, color: const Color(0xFF20B8C8)), title: Text(title),
-      trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: callback);
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 24), children: [
-      const Text('Профиль', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-      const SizedBox(height: 18),
-      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF2C363E), borderRadius: BorderRadius.circular(18)),
-        child: Row(children: [
-          const CircleAvatar(radius: 28, backgroundColor: Color(0xFF3A3B3D), child: Icon(Icons.person, size: 34)),
-          const SizedBox(width: 14),
-          Text(profile?.name ?? 'Гость', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        ])),
-      const SizedBox(height: 14),
-      Card(child: Column(children: [
-        action(Icons.settings_outlined, 'Настройки', () => _openPage(SettingsScreen(service: widget.settingsService))),
-        const Divider(height: 1),
-        action(Icons.people_outline, 'Профили', () => _openPage(ProfilesScreen(service: widget.profileService))),
-        const Divider(height: 1),
-        action(Icons.history, 'История просмотров', () => _openPage(const LibraryScreen())),
-        const Divider(height: 1),
-        action(Icons.info_outline, 'О приложении', () => _openPage(const AboutScreen())),
-        if (_isCreator) action(Icons.admin_panel_settings_outlined, 'Панель создателя', () => _openPage(const CreatorConsoleScreen())),
-        const Divider(height: 1),
-        action(Icons.logout, 'Выйти', () => AuthService().signOut()),
-      ])),
+    final profile=widget.profileService.activeProfile;
+    Widget action(IconData icon,String title,VoidCallback callback)=>Container(
+      margin:const EdgeInsets.only(bottom:8),
+      decoration:BoxDecoration(color:const Color(0xFF303A43),borderRadius:BorderRadius.circular(12)),
+      child:ListTile(leading:Icon(icon,color:Colors.white70),title:Text(title,style:const TextStyle(fontSize:15)),
+        trailing:const Icon(Icons.chevron_right_rounded,color:Colors.white70),onTap:callback));
+    return ListView(padding:const EdgeInsets.fromLTRB(16,18,16,24),children:[
+      const Center(child:Text('Профиль KinoKino',style:TextStyle(fontSize:23,fontWeight:FontWeight.w900))),
+      const SizedBox(height:14),
+      Text(profile==null
+        ?'Войдите в аккаунт, чтобы синхронизировать избранное, историю просмотров и настройки между устройствами.'
+        :'Вы вошли как ${profile.name}. Ваши профили, избранное и история доступны в приложении.',
+        style:const TextStyle(color:Colors.white70,fontSize:15,height:1.5)),
+      const SizedBox(height:16),
+      if(profile==null) FilledButton(
+        style:FilledButton.styleFrom(backgroundColor:const Color(0xFF303A43),foregroundColor:Colors.white,
+          minimumSize:const Size.fromHeight(54),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
+        onPressed:()=>_openPage(AuthScreen(tvMode:widget.tvMode)),
+        child:const Text('Вход и регистрация',style:TextStyle(fontWeight:FontWeight.w700,fontSize:16)))
+      else Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(
+        color:const Color(0xFF303A43),borderRadius:BorderRadius.circular(12)),
+        child:Row(children:[const CircleAvatar(radius:26,child:Icon(Icons.person,size:30)),const SizedBox(width:14),
+          Expanded(child:Text(profile.name,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17))),
+          IconButton(onPressed:()=>_openPage(ProfilesScreen(service:widget.profileService)),icon:const Icon(Icons.swap_horiz_rounded))])),
+      const SizedBox(height:20),
+      Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(borderRadius:BorderRadius.circular(14),
+        gradient:const LinearGradient(colors:[Color(0xFF078E9C),Color(0xFF78B99C),Color(0xFFE7C76A)])),
+        child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('KinoKino',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.w900)),
+          SizedBox(height:6),Text('Твоя коллекция фильмов и сериалов — в одном месте.',
+            style:TextStyle(color:Colors.white,fontSize:14,height:1.4))])),
+      const SizedBox(height:20),
+      action(Icons.palette_outlined,'Вид приложения',()=>_openPage(SettingsScreen(service:widget.settingsService))),
+      action(Icons.high_quality_outlined,'Предпочтительное качество',()=>_openPage(SettingsScreen(service:widget.settingsService))),
+      action(Icons.share_outlined,'Рекомендовать KinoKino',(){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Спасибо, что делишься KinoKino!')));}),
+      action(Icons.people_outline,'Профили',()=>_openPage(ProfilesScreen(service:widget.profileService))),
+      action(Icons.history_rounded,'История просмотров',()=>_openPage(const LibraryScreen())),
+      action(Icons.info_outline,'О приложении',()=>_openPage(const AboutScreen())),
+      if(_isCreator)action(Icons.admin_panel_settings_outlined,'Панель создателя',()=>_openPage(const CreatorConsoleScreen())),
+      if(profile!=null)action(Icons.logout_rounded,'Выйти',()async{await AuthService().signOut();if(mounted)setState((){});}),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [_homePage(), _catalogPage(), _favoritesPage(), _searchPage(), _profilePage()];
-    const names = ['Главная', 'Каталог', 'Избранное', 'Поиск', 'Профиль'];
+    const names = ['Главная', 'Каталог', 'Моё', 'Поиск', 'Профиль'];
     const icons = [Icons.home_rounded, Icons.grid_view_rounded, Icons.bookmark_border_rounded, Icons.search_rounded, Icons.person_outline_rounded];
     final tvLayout = MediaQuery.sizeOf(context).width >= 900;
     final content = NotificationListener<ScrollNotification>(
@@ -583,19 +632,19 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     return Scaffold(
-      backgroundColor: const Color(0xFF20282E),
+      backgroundColor: const Color(0xFF20272D),
       body: tvLayout
           ? Row(children: [
               NavigationRail(
                 selectedIndex: _selectedTab,
                 onDestinationSelected: (i) => setState(() => _selectedTab = i),
                 labelType: NavigationRailLabelType.all,
-                backgroundColor: const Color(0xFF303A42),
-                indicatorColor: const Color(0x3320B8C8),
+                backgroundColor: const Color(0xFF394852),
+                indicatorColor: const Color(0x33079BE8),
                 minWidth: 92,
                 destinations: [for (var i = 0; i < names.length; i++) NavigationRailDestination(
                   icon: Icon(icons[i], size: 25),
-                  selectedIcon: Icon(icons[i], color: const Color(0xFF20B8C8), size: 26),
+                  selectedIcon: Icon(icons[i], color: const Color(0xFF079BE8), size: 26),
                   label: Text(names[i]),
                 )],
               ),
