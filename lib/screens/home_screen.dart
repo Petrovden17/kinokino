@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:dpad/dpad.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_database.dart';
 import '../services/auth_service.dart';
 import '../services/creator_service.dart';
@@ -376,11 +375,6 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
 
-  Widget _heading(String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-    child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-  );
-
   Widget _strip(List<MediaItem> list) {
     final tvLayout = widget.tvMode || MediaQuery.sizeOf(context).width >= 900;
     return DpadRegion(
@@ -402,7 +396,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_items.isEmpty) return const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Ничего не найдено.')));
     final width = MediaQuery.sizeOf(context).width;
     final tvLayout = width >= 900;
-    final cols = width >= 1600 ? 8 : width >= 1100 ? 7 : tvLayout ? 5 : width > 700 ? 4 : width > 500 ? 3 : 2;
+    final cols = width >= 1600 ? 8 : width >= 1100 ? 7 : tvLayout ? 5 : width > 700 ? 4 : 3;
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 22),
       sliver: SliverGrid(
