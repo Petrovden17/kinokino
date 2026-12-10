@@ -262,3 +262,5 @@ jobs:
 # Trigger Android build after playback analyzer cleanup
 
 # Rebuild Android after profile layout order adjustment
+
+# Trigger Android build after removing the unused Kinopoisk ID variable
