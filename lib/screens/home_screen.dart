@@ -446,32 +446,20 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(onPressed: () => _openPage(SettingsScreen(service: widget.settingsService)), icon: const Icon(Icons.settings_outlined)),
         ]),
       )),
-      SliverToBoxAdapter(child: Container(
-        height: tvLayout ? 300 : 222, margin: EdgeInsets.symmetric(horizontal: tvLayout ? 28 : 14),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: const Color(0xFF252525), borderRadius: BorderRadius.circular(18)),
-        child: Stack(fit: StackFit.expand, children: [
-          if (feature?.backdropPath != null)
-            CachedNetworkImage(imageUrl: 'https://image.tmdb.org/t/p/w1280${feature!.backdropPath}', fit: BoxFit.cover)
-          else const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF512C1D), Color(0xFF141414)]))),
-          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-            begin: Alignment.centerLeft, end: Alignment.centerRight,
-            colors: [Color(0xDD000000), Color(0x66000000), Color(0x11000000)]))),
-          Positioned(left: 20, bottom: 18, right: 16, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('ВЫБОР KINOKINO', style: TextStyle(color: Color(0xFF20B8C8), fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 7),
-            Text(feature?.title ?? 'Открой мир кино', maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: tvLayout ? 32 : 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: feature == null ? () => setState(() => _selectedTab = 1) : () => _open(feature),
-              icon: const Icon(Icons.play_arrow, color: Colors.black),
-              label: const Text('Смотреть', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800)),
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF20B8C8),
-                minimumSize: Size(tvLayout ? 180 : 130, tvLayout ? 52 : 40)),
-            ),
-          ])),
-        ]),
+      SliverToBoxAdapter(child: _heading('Популярные фильмы')),
+      if (_loading && _items.isEmpty)
+        const SliverToBoxAdapter(child: SizedBox(height: 150, child: Center(child: CircularProgressIndicator())))
+      else
+        SliverToBoxAdapter(child: _strip(
+          (_items.where((item) => item.mediaType == 'movie').toList().isNotEmpty
+            ? _items.where((item) => item.mediaType == 'movie').take(12).toList()
+            : _items.take(12).toList()),
+        )),
+      SliverToBoxAdapter(child: _heading('Популярные сериалы')),
+      SliverToBoxAdapter(child: _strip(
+        (_items.where((item) => item.mediaType == 'tv').toList().isNotEmpty
+          ? _items.where((item) => item.mediaType == 'tv').take(12).toList()
+          : _items.skip(12).take(12).toList()),
       )),
       SliverToBoxAdapter(child: _heading('Подборки')),
       SliverToBoxAdapter(child: SizedBox(height: 88, child: ListView(
