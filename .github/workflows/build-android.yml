@@ -270,10 +270,15 @@ jobs:
             --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
             --header "Content-Type: application/json" \
             --data '{"id":"kinokino-beta","name":"kinokino-beta","public":false,"file_size_limit":52428800}')"
-          case "$BUCKET_STATUS" in
-            200|201|409) echo "Private beta bucket is ready ($BUCKET_STATUS)." ;;
-            *) cat /tmp/beta-bucket.json; echo "Could not create or access beta bucket (HTTP $BUCKET_STATUS)."; exit 1 ;;
-          esac
+          if [[ "$BUCKET_STATUS" == "200" || "$BUCKET_STATUS" == "201" ]] || \
+             { [[ "$BUCKET_STATUS" == "400" || "$BUCKET_STATUS" == "409" ]] && \
+               grep -Eq '"code"[[:space:]]*:[[:space:]]*"BucketAlreadyExists"|"error"[[:space:]]*:[[:space:]]*"Duplicate"' /tmp/beta-bucket.json; }; then
+            echo "Private beta bucket is ready (HTTP $BUCKET_STATUS; already exists is OK)."
+          else
+            cat /tmp/beta-bucket.json
+            echo "Could not create or access beta bucket (HTTP $BUCKET_STATUS)."
+            exit 1
+          fi
           mkdir -p /tmp/kinokino-beta-parts
           split --bytes=40m --numeric-suffixes=0 --suffix-length=3 \
             build/app/outputs/flutter-apk/app-release.apk \
