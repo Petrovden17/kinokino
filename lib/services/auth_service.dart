@@ -29,11 +29,13 @@ class AuthService {
     // is the stable key, so repeated sign-ins update the same row, never add
     // another profile.
     final user = _client.auth.currentUser;
-    final resolvedName = (displayName?.trim().isNotEmpty == true)
-        ? displayName!.trim()
-        : user?.id == userId
-            ? user?.userMetadata?['display_name']?.toString().trim()
-            : null;
+    final suppliedName = displayName?.trim();
+    final metadataName = (user == null || user.id != userId)
+        ? null
+        : user.userMetadata['display_name']?.toString().trim();
+    final resolvedName = suppliedName != null && suppliedName.isNotEmpty
+        ? suppliedName
+        : metadataName;
     await _client.from('profiles').upsert({
       'id': userId,
       if (resolvedName != null && resolvedName.isNotEmpty) 'display_name': resolvedName,
