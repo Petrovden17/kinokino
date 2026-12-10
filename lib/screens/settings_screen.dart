@@ -320,6 +320,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _colorChoice(const Color(0xFF5ED8D0), 'Бирюзовый'),
       ]),
       const SizedBox(height: 14),
+      const Text('Качество видео', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const SizedBox(height: 5),
+      const Text('Выбери максимальное качество для автоматического запуска фильма. Если такого варианта нет, плеер выберет ближайшее доступное.'),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        initialValue: _value.preferredVideoQuality,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.high_quality_outlined),
+          labelText: 'Качество при запуске',
+        ),
+        items: const [
+          DropdownMenuItem(value: 'auto', child: Text('Автоматически — лучшее доступное')),
+          DropdownMenuItem(value: '360', child: Text('До 360p')),
+          DropdownMenuItem(value: '480', child: Text('До 480p')),
+          DropdownMenuItem(value: '720', child: Text('До 720p (HD)')),
+          DropdownMenuItem(value: '1080', child: Text('До 1080p (Full HD)')),
+          DropdownMenuItem(value: '1440', child: Text('До 1440p (2K)')),
+          DropdownMenuItem(value: '2160', child: Text('До 2160p (4K)')),
+        ],
+        onChanged: (v) {
+          if (v != null) _save(_value.copyWith(preferredVideoQuality: v));
+        },
+      ),
+      const SizedBox(height: 16),
       const Text('Язык', style: TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
