@@ -47,9 +47,23 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         if (!signedIn) {
           _message('Аккаунт создан. Подтверди email по ссылке из письма, затем войди.');
+        } else if (mounted) {
+          Navigator.of(context).pop(true);
         }
       } else {
         await _auth.signIn(email: _email.text, password: _password.text);
+        final user = Supabase.instance.client.auth.currentUser;
+        if (user != null) {
+          try {
+            await _auth.ensureProfile(
+              user.id,
+              user.userMetadata?['display_name']?.toString(),
+            );
+          } catch (e) {
+            debugPrint('[KinoKino] profile sync after sign-in failed: $e');
+          }
+        }
+        if (mounted) Navigator.of(context).pop(true);
       }
     } on AuthException catch (e) {
       _message(e.message, error: true);
