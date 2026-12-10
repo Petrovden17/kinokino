@@ -211,7 +211,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
     // Kinopoisk supplements catalogue metadata. Its private token remains server-side.
     Map<String, dynamic>? kpFilm;
-    int? kinopoiskId;
     List<Map<String, dynamic>> kpSeasons = [];
     List<Map<String, dynamic>> kpVideos = [];
     try {
@@ -221,7 +220,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
             selected['kinopoisk_id'] ?? selected['id'];
         final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId') ?? 0;
         if (id > 0) {
-          kinopoiskId = id;
           try { kpFilm = await _kinopoisk.film(id); } catch (_) {}
           if (_type == 'tv') {
             try { kpSeasons = await _kinopoisk.seasons(id); } catch (_) {}
