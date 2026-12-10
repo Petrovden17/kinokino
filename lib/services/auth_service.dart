@@ -25,11 +25,20 @@ class AuthService {
   }
 
   Future<void> ensureProfile(String userId, [String? displayName]) async {
+    // One Supabase profile row per authenticated account. The auth user UUID
+    // is the stable key, so repeated sign-ins update the same row, never add
+    // another profile.
+    final user = _client.auth.currentUser;
+    final resolvedName = (displayName?.trim().isNotEmpty == true)
+        ? displayName!.trim()
+        : user?.id == userId
+            ? user?.userMetadata?['display_name']?.toString().trim()
+            : null;
     await _client.from('profiles').upsert({
       'id': userId,
-      if (displayName != null && displayName.isNotEmpty) 'display_name': displayName,
+      if (resolvedName != null && resolvedName.isNotEmpty) 'display_name': resolvedName,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    }, onConflict: 'id');
   }
 
   Future<void> resetPassword(String email) async {
