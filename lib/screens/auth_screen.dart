@@ -61,6 +61,7 @@ class _AuthScreenState extends State<AuthScreen> {
             );
           } catch (e) {
             debugPrint('[KinoKino] profile sync after sign-in failed: $e');
+            _message('Вход выполнен, но не удалось создать запись профиля: $e', error: true);
           }
         }
         if (mounted) Navigator.of(context).pop(true);
