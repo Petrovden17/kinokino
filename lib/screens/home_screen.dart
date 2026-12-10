@@ -625,6 +625,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Flexible(child: Text('Популярные', overflow: TextOverflow.ellipsis)),
                   Icon(Icons.keyboard_arrow_down),
                 ]),
+              ),
             )),
             const SizedBox(width: 7),
             Expanded(child: OutlinedButton.icon(
