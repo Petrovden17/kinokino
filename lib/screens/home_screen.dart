@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -356,6 +357,16 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _surpriseMe() async {
+    if (_items.isEmpty) {
+      await _loadTrending();
+    }
+    if (!mounted || _items.isEmpty) return;
+    final candidates = _items;
+    final item = candidates[math.Random().nextInt(candidates.length)];
+    await _open(item);
   }
 
   Future<void> _open(MediaItem item) async {
