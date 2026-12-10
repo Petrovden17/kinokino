@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,7 +15,6 @@ import '../services/profile_service.dart';
 import '../services/settings_service.dart';
 import '../widgets/poster_card.dart';
 import '../core/theme/app_theme.dart';
-import 'profiles_screen.dart';
 import 'auth_screen.dart';
 import 'settings_screen.dart';
 import 'preferred_video_quality_screen.dart';
@@ -360,16 +358,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _surpriseMe() async {
-    if (_items.isEmpty) {
-      await _loadTrending();
-    }
-    if (!mounted || _items.isEmpty) return;
-    final candidates = _items;
-    final item = candidates[math.Random().nextInt(candidates.length)];
-    await _open(item);
-  }
-
   Future<void> _open(MediaItem item) async {
     await _saveRecentlyOpened(item);
     await Navigator.push(context, MaterialPageRoute(builder: (_) => MediaDetailsScreen(
@@ -543,8 +531,6 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(18, 14, 14, 2),
             child: Row(children: [
               const Expanded(child: Text('KinoKino', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
-              IconButton(tooltip: 'Удиви меня', onPressed: _surpriseMe,
-                icon: const Icon(Icons.shuffle_rounded, color: Color(0xFF079BE8))),
               IconButton(tooltip: 'Поиск', onPressed: () => _selectTab(3),
                 icon: const Icon(Icons.search_rounded)),
             ]),
@@ -806,7 +792,6 @@ class _HomeScreenState extends State<HomeScreen> {
       action(Icons.high_quality_outlined,'Предпочтительное качество',()=>_openPage(PreferredVideoQualityScreen(service:widget.settingsService))),
       action(Icons.share_outlined,'Рекомендовать KinoKino',(){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Спасибо, что делишься KinoKino!')));}),
-      action(Icons.people_outline,'Профили',()=>_openPage(ProfilesScreen(service:widget.profileService))),
       action(Icons.history_rounded,'История просмотров',()=>_openPage(const LibraryScreen())),
       action(Icons.info_outline,'О приложении',()=>_openPage(const AboutScreen())),
       if(_isCreator)action(Icons.admin_panel_settings_outlined,'Панель создателя',()=>_openPage(const CreatorConsoleScreen())),
