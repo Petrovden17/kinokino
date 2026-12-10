@@ -258,3 +258,5 @@ jobs:
           prerelease: true
           files: build/app/outputs/flutter-apk/app-release.apk
 
+
+# Trigger Android build after playback analyzer cleanup
