@@ -1,4 +1,5 @@
 name: Build KinoKino for Android
+# Android release workflow for the single-account profile and home-screen update
 
 concurrency:
   group: kinokino-android-${{ github.ref }}
