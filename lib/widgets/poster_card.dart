@@ -36,7 +36,7 @@ class _PosterCardState extends State<PosterCard> {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: _focused ? Theme.of(context).colorScheme.primary : Colors.transparent,
               width: _focused ? 3 : 0,
@@ -53,7 +53,7 @@ class _PosterCardState extends State<PosterCard> {
           ),
           child: Material(
             color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(9),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               canRequestFocus: true,
@@ -157,7 +157,7 @@ class _PosterCardState extends State<PosterCard> {
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             height: 1.15,
-                            fontSize: 13,
+                            fontSize: 12,
                           ),
                         ),
                         if (year.isNotEmpty) ...[
@@ -166,7 +166,7 @@ class _PosterCardState extends State<PosterCard> {
                             year,
                             style: const TextStyle(
                               color: AppTheme.aqua,
-                              fontSize: 11,
+                              fontSize: 10,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
