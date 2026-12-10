@@ -10,13 +10,15 @@ class LocalDatabase {
   }
 
   static Map<String, dynamic> _mediaJson(
-    int id, String title, String? poster, String mediaType, {String releaseDate = ''}
+    int id, String title, String? poster, String mediaType, {String releaseDate = '', double voteAverage = 0, int voteCount = 0}
   ) => {
     'id': id,
     'title': title,
     'posterPath': poster,
     'mediaType': mediaType,
     'releaseDate': releaseDate,
+    'voteAverage': voteAverage,
+    'voteCount': voteCount,
   };
 
   static Map<String, Object?> _libraryRow(Map<String, dynamic> row, {String? ratingField, String? dateField}) {
@@ -29,12 +31,14 @@ class LocalDatabase {
       'release_date': media['releaseDate'] ?? '',
       'is_favorite': ratingField == null ? 1 : 0,
       'user_rating': ratingField == null ? null : row[ratingField],
+      'vote_average': media['voteAverage'] ?? 0,
+      'vote_count': media['voteCount'] ?? 0,
       'last_opened': dateField == null ? null : row[dateField],
     };
   }
 
   static Future<void> setFavorite(
-    int id, String title, String? poster, bool value, {String mediaType = 'movie', String releaseDate = ''}
+    int id, String title, String? poster, bool value, {String mediaType = 'movie', String releaseDate = '', double voteAverage = 0, int voteCount = 0}
   ) async {
     final userId = _userId;
     final query = _client.from('favorites');
@@ -43,7 +47,7 @@ class LocalDatabase {
         'user_id': userId,
         'media_id': id,
         'media_type': mediaType,
-        'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate),
+        'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate, voteAverage: voteAverage, voteCount: voteCount),
       }, onConflict: 'user_id,media_id,media_type');
     } else {
       await query.delete()
@@ -64,14 +68,14 @@ class LocalDatabase {
   }
 
   static Future<void> setRating(
-    int id, String title, String? poster, double rating, {String mediaType = 'movie', String releaseDate = ''}
+    int id, String title, String? poster, double rating, {String mediaType = 'movie', String releaseDate = '', double voteAverage = 0, int voteCount = 0}
   ) async {
     await _client.from('ratings').upsert({
       'user_id': _userId,
       'media_id': id,
       'media_type': mediaType,
       'rating': rating,
-      'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate),
+      'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate, voteAverage: voteAverage, voteCount: voteCount),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, onConflict: 'user_id,media_id,media_type');
   }
@@ -98,3 +102,11 @@ class LocalDatabase {
     )).toList();
   }
 }
+
+  static Future<double?> getRating(int id, {String mediaType = 'movie'}) async {
+    final row = await _client.from('ratings').select('rating')
+      .eq('user_id', _userId).eq('media_id', id).eq('media_type', mediaType)
+      .maybeSingle();
+    final value = row?['rating'];
+    return value is num ? value.toDouble() : double.tryParse('$value');
+  }
