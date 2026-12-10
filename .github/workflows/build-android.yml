@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   push:
@@ -259,6 +259,23 @@ jobs:
             --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
             --header "Content-Type: application/vnd.android.package-archive" \
             --data-binary @build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Remove old public beta releases and tags
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for prefix in beta- android-player-; do
+            refs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${prefix}" --jq '.[].ref')"
+            while IFS= read -r ref; do
+              [ -n "$ref" ] || continue
+              tag="${ref#refs/tags/}"
+              echo "Removing obsolete public beta release/tag: $tag"
+              gh release delete "$tag" --yes --cleanup-tag || \
+                gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/$tag"
+            done <<< "$refs"
+          done
 
 
 # Trigger Android build after playback analyzer cleanup
