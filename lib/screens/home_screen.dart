@@ -575,9 +575,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_homePage(), _catalogPage(), _searchPage(), _favoritesPage(), _profilePage()];
-    const names = ['Главная', 'Каталог', 'Поиск', 'Избранное', 'Профиль'];
-    const icons = [Icons.home_rounded, Icons.grid_view_rounded, Icons.search_rounded, Icons.favorite_border_rounded, Icons.person_outline_rounded];
+    final pages = [_homePage(), _catalogPage(), _favoritesPage(), _searchPage(), _profilePage()];
+    const names = ['Главная', 'Каталог', 'Избранное', 'Поиск', 'Профиль'];
+    const icons = [Icons.home_rounded, Icons.grid_view_rounded, Icons.bookmark_border_rounded, Icons.search_rounded, Icons.person_outline_rounded];
     final tvLayout = MediaQuery.sizeOf(context).width >= 900;
     final content = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
