@@ -39,6 +39,14 @@ class BetaReleaseService {
     final url = (latest['downloadUrl'] ?? '').toString();
     if (build == null || url.isEmpty) return null;
     final filename = (latest['filename'] ?? '').toString();
+    final rawParts = latest['parts'];
+    final parts = rawParts is List
+        ? rawParts
+            .whereType<Map>()
+            .map((part) => (part['downloadUrl'] ?? '').toString())
+            .where((partUrl) => partUrl.isNotEmpty)
+            .toList()
+        : <String>[];
     final tag = 'beta-$build';
     return {
       'tag_name': tag,
@@ -47,6 +55,7 @@ class BetaReleaseService {
       'beta_asset': {
         'name': filename,
         'browser_download_url': url,
+        'parts': parts,
       },
     };
   }
