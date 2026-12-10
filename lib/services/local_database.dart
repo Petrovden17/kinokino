@@ -56,13 +56,13 @@ class LocalDatabase {
   }
 
   static Future<void> recordOpen(
-    int id, String title, String? poster, {String mediaType = 'movie', String releaseDate = ''}
+    int id, String title, String? poster, {String mediaType = 'movie', String releaseDate = '', double voteAverage = 0, int voteCount = 0}
   ) async {
     await _client.from('watch_history').insert({
       'user_id': _userId,
       'media_id': id,
       'media_type': mediaType,
-      'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate),
+      'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate, voteAverage: voteAverage, voteCount: voteCount),
       'watched_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
