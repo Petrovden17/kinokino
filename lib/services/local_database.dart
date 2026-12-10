@@ -10,12 +10,13 @@ class LocalDatabase {
   }
 
   static Map<String, dynamic> _mediaJson(
-    int id, String title, String? poster, String mediaType,
+    int id, String title, String? poster, String mediaType, {String releaseDate = ''}
   ) => {
     'id': id,
     'title': title,
     'posterPath': poster,
     'mediaType': mediaType,
+    'releaseDate': releaseDate,
   };
 
   static Map<String, Object?> _libraryRow(Map<String, dynamic> row, {String? ratingField, String? dateField}) {
@@ -24,7 +25,8 @@ class LocalDatabase {
       'id': row['media_id'],
       'title': media['title'] ?? 'Без названия',
       'poster_path': media['posterPath'],
-      'media_type': row['media_type'] ?? 'movie',
+      'media_type': row['media_type'] ?? media['mediaType'] ?? 'movie',
+      'release_date': media['releaseDate'] ?? '',
       'is_favorite': ratingField == null ? 1 : 0,
       'user_rating': ratingField == null ? null : row[ratingField],
       'last_opened': dateField == null ? null : row[dateField],
@@ -32,7 +34,7 @@ class LocalDatabase {
   }
 
   static Future<void> setFavorite(
-    int id, String title, String? poster, bool value, {String mediaType = 'movie'}
+    int id, String title, String? poster, bool value, {String mediaType = 'movie', String releaseDate = ''}
   ) async {
     final userId = _userId;
     final query = _client.from('favorites');
@@ -41,7 +43,7 @@ class LocalDatabase {
         'user_id': userId,
         'media_id': id,
         'media_type': mediaType,
-        'media': _mediaJson(id, title, poster, mediaType),
+        'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate),
       }, onConflict: 'user_id,media_id,media_type');
     } else {
       await query.delete()
@@ -50,19 +52,19 @@ class LocalDatabase {
   }
 
   static Future<void> recordOpen(
-    int id, String title, String? poster, {String mediaType = 'movie'}
+    int id, String title, String? poster, {String mediaType = 'movie', String releaseDate = ''}
   ) async {
     await _client.from('watch_history').insert({
       'user_id': _userId,
       'media_id': id,
       'media_type': mediaType,
-      'media': _mediaJson(id, title, poster, mediaType),
+      'media': _mediaJson(id, title, poster, mediaType, releaseDate: releaseDate),
       'watched_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
 
   static Future<void> setRating(
-    int id, String title, String? poster, double rating, {String mediaType = 'movie'}
+    int id, String title, String? poster, double rating, {String mediaType = 'movie', String releaseDate = ''}
   ) async {
     await _client.from('ratings').upsert({
       'user_id': _userId,
