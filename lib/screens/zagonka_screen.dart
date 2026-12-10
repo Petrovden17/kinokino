@@ -488,6 +488,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           if (waitingForPlayer) return;
           waitingForPlayer = true;
           exposed = exposeOnly(target);
+          // Notify Android only after the actual video/iframe has been isolated
+          // and expanded to fill the WebView. Never rotate on the site's
+          // preliminary Watch-button/loading event.
+          notify('player');
           let finished = false;
           const ready = () => {
             if (finished) return;
@@ -1055,19 +1059,17 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         setState(() {
                           _playerLoading = true;
                         });
-                        // Android only: rotate to landscape and hide system bars
-                        // as soon as the user starts loading the player.
-                        // Keep the embedded player's own layout and controls untouched.
-                        if (!widget.tvMode &&
-                            defaultTargetPlatform == TargetPlatform.android) {
-                          _enterFullscreen();
-                        }
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
                       } else if (mounted && state == 'launch') {
                         setState(() {
                           _playerLoading = false;
                         });
+                      } else if (mounted && state == 'player') {
+                        if (!widget.tvMode &&
+                            defaultTargetPlatform == TargetPlatform.android) {
+                          _enterFullscreen();
+                        }
                       } else if (mounted && state == 'ready') {
                         _playerCheckToken++;
                         setState(() {
