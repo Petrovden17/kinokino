@@ -28,15 +28,10 @@ class AuthService {
     // One Supabase profile row per authenticated account. The auth user UUID
     // is the stable key, so repeated sign-ins update the same row, never add
     // another profile.
-    final user = _client.auth.currentUser;
     final suppliedName = displayName?.trim();
-    final metadata = user?.userMetadata;
-    final metadataName = user?.id == userId
-        ? metadata?['display_name']?.toString().trim()
-        : null;
     final resolvedName = suppliedName != null && suppliedName.isNotEmpty
         ? suppliedName
-        : metadataName;
+        : null;
     await _client.from('profiles').upsert({
       'id': userId,
       if (resolvedName != null && resolvedName.isNotEmpty) 'display_name': resolvedName,
