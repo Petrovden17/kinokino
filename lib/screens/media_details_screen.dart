@@ -51,7 +51,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   void initState() {
     super.initState();
     _load();
-    LocalDatabase.recordOpen(widget.item.id, widget.item.title, widget.item.posterPath, mediaType: _type).catchError((_) {});
+    LocalDatabase.recordOpen(widget.item.id, widget.item.title, widget.item.posterPath, mediaType: _type, releaseDate: widget.item.releaseDate).catchError((_) {});
   }
 
   int _yearFromDetails(Map<String, dynamic>? details, String fallbackDate) {
@@ -421,7 +421,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   }
   Future<void> _saveRating(double value) async {
     setState(() => _rating = value);
-    await LocalDatabase.setRating(widget.item.id, widget.item.title, widget.item.posterPath, value, mediaType: _type);
+    await LocalDatabase.setRating(widget.item.id, widget.item.title, widget.item.posterPath, value, mediaType: _type, releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? widget.item.releaseDate).toString());
   }
   Future<ArchiveVideo?> _resolveEpisodeSource(Map<String, dynamic> episode) async {
     final runtime = (episode['runtime'] as num?)?.toInt() ?? 0;
@@ -599,7 +599,16 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       final episodeDate = (selectedEpisode['air_date'] ?? '').toString();
       expectedYear = int.tryParse(episodeDate.length >= 4 ? episodeDate.substring(0, 4) : '') ?? _releaseYear;
     }
-    if (!widget.item.hasConfirmedRelease) {
+    final rawReleaseDate = (_details?['release_date'] ?? _details?['first_air_date'] ?? widget.item.releaseDate).toString();
+    final parsedReleaseDate = rawReleaseDate.length >= 10
+        ? DateTime.tryParse(rawReleaseDate.substring(0, 10))
+        : null;
+    final today = DateTime.now();
+    final hasConfirmedRelease = parsedReleaseDate != null &&
+        parsedReleaseDate.year >= 1888 &&
+        !DateTime(parsedReleaseDate.year, parsedReleaseDate.month, parsedReleaseDate.day)
+            .isAfter(DateTime(today.year, today.month, today.day));
+    if (!hasConfirmedRelease) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Эта карточка не прошла проверку даты выхода и недоступна для просмотра.'),
       ));
@@ -728,7 +737,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
               label: Text(_searchingPlayback ? 'Ищем бесплатный источник…' : 'Начать просмотр'),
             ),
             OutlinedButton.icon(onPressed: () async {
-              await LocalDatabase.setFavorite(item.id, item.title, item.posterPath, true, mediaType: _type);
+              await LocalDatabase.setFavorite(item.id, item.title, item.posterPath, true, mediaType: _type, releaseDate: (_details?['release_date'] ?? _details?['first_air_date'] ?? item.releaseDate).toString());
               if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Добавлено в избранное')));
             }, icon: const Icon(Icons.favorite), label: const Text('В избранное')),
           ]),
