@@ -173,27 +173,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => _notice = 'Бета-обновления доступны на Android и Windows.');
       return;
     }
-    final release = _betaRelease;
-    final asset = release?['beta_asset'];
-    final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
-    final rawParts = asset is Map && asset['parts'] is List ? asset['parts'] as List : const [];
-    final parts = rawParts
-        .map((part) => part.toString())
-        .where((partUrl) => partUrl.isNotEmpty)
-        .toList();
-    final tag = (release?['tag_name'] ?? '').toString();
-    if ((url.isEmpty && parts.isEmpty) || tag.isEmpty) {
-      setState(() => _notice = 'Бета-сборка пока не опубликована. Нажми «Проверить» позже.');
-      return;
-    }
-    setState(() { _betaInstalling = true; _notice = 'Загружаем и устанавливаем бета-версию…'; });
+    if (_betaInstalling) return;
+    setState(() { _betaInstalling = true; _notice = 'Получаем свежую ссылку на бета-сборку…'; });
     try {
+      // Signed Supabase download links expire. Never install from URLs cached
+      // when the settings page was opened; request fresh links immediately.
+      final release = await BetaReleaseService().latest();
+      if (!mounted) return;
+      setState(() => _betaRelease = release);
+      final asset = release?['beta_asset'];
+      final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
+      final rawParts = asset is Map && asset['parts'] is List ? asset['parts'] as List : const [];
+      final parts = rawParts.map((part) => part.toString())
+          .where((partUrl) => partUrl.isNotEmpty).toList();
+      final tag = (release?['tag_name'] ?? '').toString();
+      if ((url.isEmpty && parts.isEmpty) || tag.isEmpty) {
+        setState(() => _notice = 'Новая бета-сборка пока не опубликована.');
+        return;
+      }
+      setState(() => _notice = 'Загружаем и устанавливаем бета-версию $tag…');
       await _updates.downloadAndInstall(AppUpdateInfo(
         tag: tag,
         downloadUrl: url,
         downloadParts: parts,
         notes: (release?['body'] ?? '').toString(),
       ));
+      if (mounted) setState(() => _notice = 'APK загружен. Заверши установку в системном окне Android.');
     } catch (e) {
       if (mounted) setState(() => _notice = 'Не удалось установить бета-версию: $e');
     } finally {
