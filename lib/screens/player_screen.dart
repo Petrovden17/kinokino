@@ -8,7 +8,7 @@ import '../services/legal_source_service.dart';
 import '../services/internet_archive_service.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.tvMode = false});
+  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.onResolveInitialSource, this.tvMode = false});
   final String streamUrl;
   final String title;
   final List<ArchiveVideoVariant> variants;
@@ -16,6 +16,7 @@ class PlayerScreen extends StatefulWidget {
   final Future<Map<String, dynamic>?> Function()? onChooseEpisode;
   final Future<ArchiveVideo?> Function(Map<String, dynamic>)? onResolveEpisode;
   final Future<ArchiveVideo?> Function(String language)? onResolveAudio;
+  final Future<ArchiveVideo?> Function()? onResolveInitialSource;
   final bool tvMode;
 
   @override
@@ -64,6 +65,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) setState(() { _busy = true; _error = null; });
     VideoPlayerController? next;
     try {
+      if (_activeUrl.trim().isEmpty && widget.onResolveInitialSource != null) {
+        final source = await widget.onResolveInitialSource!()
+            .timeout(const Duration(seconds: 55));
+        if (!mounted) return;
+        if (source == null) {
+          setState(() {
+            _busy = false;
+            _error = 'Не удалось загрузить видео. Нажми «Повторить», чтобы попробовать снова.';
+          });
+          return;
+        }
+        _activeVariants = source.variants;
+        _activeUrl = _preferredVariant(source.variants, widget.preferredVideoQuality)?.url.toString()
+            ?? source.url.toString();
+      }
+      if (_activeUrl.trim().isEmpty) {
+        throw StateError('Поток видео не получен');
+      }
       final uri = LegalSourceService().validateAuthorizedStream(_activeUrl);
       next = VideoPlayerController.networkUrl(uri);
       _controller = next;
