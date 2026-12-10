@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -94,7 +94,7 @@ jobs:
           PY
 
       - name: Configure persistent Android signing key
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.android/debug.keystore
           key: kinokino-android-signing-v1
@@ -121,11 +121,16 @@ jobs:
       - name: Build Android TV APK
         run: flutter build apk --release --flavor tv -t lib/main_tv.dart --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
 
-      - name: Upload Android TV APK
-        if: always() && hashFiles('build/app/outputs/flutter-apk/app-tv-release.apk') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: KinoKino-TV-APK
-          path: build/app/outputs/flutter-apk/app-tv-release.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Upload Android TV beta APK to private storage
+        if: success()
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BETA_BUILD: ${{ github.run_number }}
+        run: |
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            "https://rsubtcrfnpqijpwjcbyc.supabase.co/functions/v1/beta-storage?platform=android-tv&build=$BETA_BUILD&filename=KinoKino-TV-APK.apk" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @build/app/outputs/flutter-apk/app-tv-release.apk
