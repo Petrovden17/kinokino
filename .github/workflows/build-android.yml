@@ -252,14 +252,28 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BETA_BUILD: ${{ github.run_number }}
         run: |
+          set -euo pipefail
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret"; exit 1; }
-          curl --fail-with-body --silent --show-error \
-            --request POST \
-            "https://rsubtcrfnpqijpwjcbyc.supabase.co/functions/v1/beta-storage?platform=android&build=$BETA_BUILD&filename=KinoKino-Android-APK.apk" \
+          BASE_URL="https://rsubtcrfnpqijpwjcbyc.supabase.co"
+          BUCKET_STATUS="$(curl --retry 4 --retry-all-errors --retry-delay 3 --silent --show-error \
+            --output /tmp/beta-bucket.json --write-out '%{http_code}' \
+            --request POST "$BASE_URL/storage/v1/bucket" \
             --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Content-Type: application/json" \
+            --data '{"id":"kinokino-beta","name":"kinokino-beta","public":false,"file_size_limit":262144000}')"
+          case "$BUCKET_STATUS" in
+            200|201|409) echo "Private beta bucket is ready ($BUCKET_STATUS)." ;;
+            *) cat /tmp/beta-bucket.json; echo "Could not create or access beta bucket (HTTP $BUCKET_STATUS)."; exit 1 ;;
+          esac
+          curl --retry 5 --retry-all-errors --retry-delay 5 --fail-with-body --silent --show-error \
+            --request POST \
+            "$BASE_URL/storage/v1/object/kinokino-beta/android/$BETA_BUILD/KinoKino-Android-APK.apk" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
             --header "Content-Type: application/vnd.android.package-archive" \
+            --header "x-upsert: true" \
             --data-binary @build/app/outputs/flutter-apk/app-release.apk
-
       - name: Remove old public beta releases and tags
         if: success()
         env:
