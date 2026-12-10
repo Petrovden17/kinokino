@@ -8,8 +8,6 @@ import '../services/internet_archive_service.dart';
 import '../services/local_database.dart';
 import '../widgets/poster_card.dart';
 import 'player_screen.dart';
-import 'zagonka_screen.dart';
-import 'tv_zagonka_screen.dart';
 class MediaDetailsScreen extends StatefulWidget {
   const MediaDetailsScreen({super.key, required this.item, this.preferredAudioLanguage = 'auto', this.preferredVideoQuality = 'auto', this.tvMode = false});
   final MediaItem item;
@@ -22,7 +20,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   final _tmdb = TmdbService();
   final _kinopoisk = KinopoiskService();
   Map<String, dynamic>? _kpFilm;
-  int? _kinopoiskId;
   List<Map<String, dynamic>> _kpSeasons = [];
   List<Map<String, dynamic>> _kpVideos = [];
 
@@ -264,7 +261,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     if (mounted) setState(() {
       _details = details;
       _kpFilm = kpFilm;
-      _kinopoiskId = kinopoiskId;
       _kpSeasons = kpSeasons;
       _kpVideos = kpVideos;
       _recommendations = recommendationsById.values.toList();
