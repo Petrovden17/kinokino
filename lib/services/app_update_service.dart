@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:open_filex/open_filex.dart';
+import 'beta_release_service.dart';
 
 class AppUpdateInfo {
   const AppUpdateInfo({required this.tag, required this.downloadUrl, required this.notes});
@@ -11,42 +13,52 @@ class AppUpdateInfo {
 
 class AppUpdateService {
   static const int currentBuild = int.fromEnvironment('APP_BUILD', defaultValue: 8);
-  static const String releasesApi = 'https://api.github.com/repos/Petrovden17/kinokino/releases?per_page=30';
-  final Dio _dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(minutes: 5)));
+  final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(minutes: 5),
+  ));
 
   Future<AppUpdateInfo?> checkForUpdate() async {
-    if (!Platform.isWindows) return null;
-    final response = await _dio.get(releasesApi, options: Options(headers: {'Accept': 'application/vnd.github+json'}));
-    final data = response.data;
-    if (data is! List) return null;
-    final releases = data.whereType<Map>().where((release) => release['draft'] != true);
-    Map? latestRelease;
-    var latestBuild = -1;
-    for (final release in releases) {
-      final tag = (release['tag_name'] ?? '').toString();
-      final match = RegExp(r'^beta-(\d+)$').firstMatch(tag);
-      final build = int.tryParse(match?.group(1) ?? '');
-      if (build != null && build > latestBuild) { latestBuild = build; latestRelease = release; }
-    }
-    if (latestRelease == null || latestBuild <= currentBuild) return null;
-    final tag = (latestRelease['tag_name'] ?? '').toString();
-    final assets = latestRelease['assets'] as List? ?? const [];
-    for (final asset in assets.whereType<Map>()) {
-      if (asset['name'] == 'KinoKino-Beta-Windows-x64.zip' && asset['browser_download_url'] != null) {
-        return AppUpdateInfo(tag: tag, downloadUrl: asset['browser_download_url'].toString(), notes: (latestRelease['body'] ?? '').toString());
-      }
-    }
-    return null;
+    if (!Platform.isWindows && !Platform.isAndroid) return null;
+    final release = await BetaReleaseService().latest();
+    if (release == null) return null;
+    final tag = (release['tag_name'] ?? '').toString();
+    final build = int.tryParse(tag.replaceFirst('beta-', ''));
+    if (build == null || build <= currentBuild) return null;
+    final asset = release['beta_asset'];
+    final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
+    if (url.isEmpty) return null;
+    return AppUpdateInfo(
+      tag: tag,
+      downloadUrl: url,
+      notes: (release['body'] ?? '').toString(),
+    );
   }
 
   Future<void> downloadAndInstall(AppUpdateInfo update) async {
-    if (!Platform.isWindows) throw UnsupportedError('Автообновление доступно только в Windows.');
+    if (Platform.isAndroid) {
+      final directory = await getApplicationSupportDirectory();
+      final apkPath = '${directory.path}/KinoKino-${update.tag}.apk';
+      await _dio.download(update.downloadUrl, apkPath);
+      final result = await OpenFilex.open(
+        apkPath,
+        type: 'application/vnd.android.package-archive',
+      );
+      if (result.type != ResultType.done) {
+        throw StateError('Android не смог открыть установщик: ${result.message}');
+      }
+      return;
+    }
+    if (!Platform.isWindows) {
+      throw UnsupportedError('Бета-обновления доступны для Android и Windows.');
+    }
     final executable = Platform.resolvedExecutable;
     final installDir = File(executable).parent.path;
     final temp = await getTemporaryDirectory();
-    final zipPath = temp.path + r'\KinoKino-update.zip';
-    final scriptPath = temp.path + r'\kinokino-update.ps1';
-    await _dio.download(update.downloadUrl, zipPath, options: Options(headers: {'Accept': 'application/octet-stream'}));
+    final zipPath = temp.path + r'\\KinoKino-update.zip';
+    final scriptPath = temp.path + r'\\kinokino-update.ps1';
+    await _dio.download(update.downloadUrl, zipPath,
+        options: Options(headers: {'Accept': 'application/octet-stream'}));
     final script = File(scriptPath);
     await script.writeAsString(r'''
 param([string]$Archive, [string]$InstallDir, [string]$Exe, [int]$ParentPid)
@@ -95,8 +107,12 @@ try {
   if (-not $installStarted -and (Test-Path -LiteralPath $Exe)) { Start-Process -FilePath $Exe -WorkingDirectory $InstallDir }
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 }
-''' );
-    await Process.start('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-Archive', zipPath, '-InstallDir', installDir, '-Exe', executable, '-ParentPid', pid.toString()], mode: ProcessStartMode.detached);
+''');
+    await Process.start('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath,
+      '-Archive', zipPath, '-InstallDir', installDir, '-Exe', executable,
+      '-ParentPid', pid.toString(),
+    ], mode: ProcessStartMode.detached);
     exit(0);
   }
 }
