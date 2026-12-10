@@ -631,6 +631,24 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           cancelToken: cancelToken,
         );
       }
+      if (source == null) {
+        source = await archive.findCommonsVideo(
+          sourceTitle,
+          expectedRuntimeMinutes: expectedRuntime,
+          expectedYear: expectedYear,
+          displayTitle: _displayTitle,
+          cancelToken: cancelToken,
+        );
+      }
+      if (source == null && sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
+        source = await archive.findCommonsVideo(
+          _displayTitle,
+          expectedRuntimeMinutes: expectedRuntime,
+          expectedYear: expectedYear,
+          displayTitle: _displayTitle,
+          cancelToken: cancelToken,
+        );
+      }
       if (!mounted || cancelToken.isCancelled) return;
       Navigator.of(context, rootNavigator: true).pop();
       dialogClosed = true;
@@ -703,54 +721,6 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     }
   }
 
-  bool _resolvingKinopoisk = false;
-
-  Future<void> _openKinoKino() async {
-    if (_resolvingKinopoisk) return;
-    var id = _kinopoiskId;
-    if (id == null || id <= 0) {
-      setState(() => _resolvingKinopoisk = true);
-      try {
-        final selected = await _findKinopoiskMatch(_details);
-        final rawId = selected?['filmId'] ?? selected?['kinopoiskId'] ??
-            selected?['kinopoisk_id'] ?? selected?['id'];
-        id = rawId is num ? rawId.toInt() : int.tryParse('$rawId');
-        if (id != null && id > 0 && mounted) {
-          setState(() => _kinopoiskId = id);
-        }
-      } catch (e) {
-        debugPrint('[KinoKino] could not resolve Kinopoisk ID: $e');
-        if (mounted) {
-          debugPrint('[KinoKino] ID lookup failed; no user-facing error dialog shown.');
-        }
-      } finally {
-        if (mounted) setState(() => _resolvingKinopoisk = false);
-      }
-    }
-    if (!mounted) return;
-    if (id == null || id <= 0) {
-      debugPrint('[KinoKino] no Kinopoisk ID resolved for TMDB item ${widget.item.id}; player was not opened.');
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Не удалось найти фильм в каталоге источников. Попробуй позже или выбери другой фильм.'),
-        duration: Duration(seconds: 4),
-      ));
-      return;
-    }
-    await Navigator.push(context, MaterialPageRoute(
-      builder: (_) => widget.tvMode
-          ? TvZagonkaScreen(
-              title: _displayTitle,
-              kinopoiskId: id,
-              isSeries: _type == 'tv',
-            )
-          : ZagonkaScreen(
-              title: _displayTitle,
-              kinopoiskId: id,
-              isSeries: _type == 'tv',
-              tvMode: false,
-            ),
-    ));
-  }
 
   @override
   Widget build(BuildContext context) {
