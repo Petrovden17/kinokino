@@ -26,9 +26,10 @@ class TmdbService {
     final list = (response.data['genres'] as List? ?? const []);
     return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
-  Future<List<MediaItem>> discover({String type = 'movie', int? genreId, String sortBy = 'popularity.desc', int? year, double? minRating, int page = 1}) async {
+  Future<List<MediaItem>> discover({String type = 'movie', int? genreId, String sortBy = 'popularity.desc', String? originalLanguage, int? year, double? minRating, int page = 1}) async {
     final params = <String, dynamic>{'sort_by': sortBy, 'include_adult': false, 'page': page};
     if (genreId != null) params['with_genres'] = genreId;
+    if (originalLanguage != null && originalLanguage.isNotEmpty) params['with_original_language'] = originalLanguage;
     if (year != null) params['primary_release_year'] = year;
     if (minRating != null) params['vote_average.gte'] = minRating;
     return _list('/discover/$type', extra: params);
