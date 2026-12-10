@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
       HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -103,7 +103,7 @@ jobs:
           PY
 
       - name: Restore persistent Android signing key
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.android/debug.keystore
           key: kinokino-android-signing-v1
@@ -240,23 +240,19 @@ jobs:
           test -n "$ZIPALIGN"
           "$ZIPALIGN" -c -P 16 -v 4 build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload APK
-        if: always() && hashFiles('build/app/outputs/flutter-apk/app-release.apk') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: KinoKino-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish Android APK download
+      - name: Upload APK to private beta storage
         if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-player-${{ github.run_number }}
-          name: KinoKino Android Player Fix ${{ github.run_number }}
-          prerelease: true
-          files: build/app/outputs/flutter-apk/app-release.apk
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BETA_BUILD: ${{ github.run_number }}
+        run: |
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            "https://rsubtcrfnpqijpwjcbyc.supabase.co/functions/v1/beta-storage?platform=android&build=$BETA_BUILD&filename=KinoKino-Android-APK.apk" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @build/app/outputs/flutter-apk/app-release.apk
 
 
 # Trigger Android build after playback analyzer cleanup
