@@ -269,4 +269,86 @@ class InternetArchiveService {
     }
     return null;
   }
+
+  /// Searches Wikimedia Commons for a directly playable, openly licensed MP4.
+  /// Commons is a public MediaWiki API and does not require an API key.
+  Future<ArchiveVideo?> findCommonsVideo(String title, {
+    required int expectedRuntimeMinutes,
+    required int expectedYear,
+    String? displayTitle,
+    CancelToken? cancelToken,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || expectedRuntimeMinutes <= 0) return null;
+    try {
+      final response = await _dio.get<dynamic>(
+        'https://commons.wikimedia.org/w/api.php',
+        queryParameters: {
+          'action': 'query',
+          'format': 'json',
+          'generator': 'search',
+          'gsrsearch': 'intitle:"$cleanTitle" filemime:video/mp4',
+          'gsrnamespace': 6,
+          'gsrlimit': 20,
+          'prop': 'imageinfo',
+          'iiprop': 'url|mime|size|extmetadata',
+        },
+        options: Options(responseType: ResponseType.json,
+          headers: const {'User-Agent': 'KinoKino/1.0 (open media discovery)'}),
+        cancelToken: cancelToken,
+      );
+      final pages = (response.data['query']?['pages'] as Map? ?? const {}).values;
+      for (final page in pages.whereType<Map>()) {
+        if (cancelToken?.isCancelled == true) return null;
+        final pageTitle = (page['title'] ?? '').toString();
+        final infos = (page['imageinfo'] as List? ?? const []).whereType<Map>();
+        if (infos.isEmpty) continue;
+        final info = infos.first;
+        final mime = (info['mime'] ?? '').toString().toLowerCase();
+        if (mime != 'video/mp4') continue;
+        final metadata = info['extmetadata'] as Map? ?? const {};
+        String meta(String key) => (metadata[key] is Map ? metadata[key]['value'] : '').toString()
+            .replaceAll(RegExp(r'<[^>]*>'), ' ').trim();
+        final licenseName = meta('LicenseShortName');
+        final licenseUrl = meta('LicenseUrl');
+        final licenseText = '$licenseName $licenseUrl'.toLowerCase();
+        final allowed = licenseText.contains('public domain') ||
+            licenseText.contains('cc0') ||
+            licenseText.contains('creativecommons.org/licenses/by/') ||
+            licenseText.contains('creativecommons.org/licenses/by-sa/');
+        if (!allowed) continue;
+        final duration = _seconds(meta('Duration'));
+        if (duration == null || !_durationMatches(duration, expectedRuntimeMinutes)) continue;
+        final normalizedTitle = _normalize(pageTitle, expectedYear);
+        final normalizedWanted = _normalize(cleanTitle, expectedYear);
+        if (normalizedWanted.isEmpty || !normalizedTitle.contains(normalizedWanted)) continue;
+        final rawUrl = (info['url'] ?? '').toString();
+        final uri = Uri.tryParse(rawUrl);
+        if (uri == null || uri.scheme != 'https' || uri.host != 'upload.wikimedia.org') continue;
+        final height = (info['height'] as num?)?.toInt() ?? 0;
+        final variant = ArchiveVideoVariant(
+          label: height >= 1080 ? '1080p' : height >= 720 ? '720p' : 'Исходное качество',
+          url: uri,
+          height: height,
+          durationSeconds: duration,
+        );
+        return ArchiveVideo(
+          identifier: pageTitle,
+          title: displayTitle?.trim().isNotEmpty == true ? displayTitle!.trim() : pageTitle,
+          archiveTitle: pageTitle,
+          releaseYear: expectedYear,
+          creator: meta('Artist').isEmpty ? 'Wikimedia Commons' : meta('Artist'),
+          license: licenseName.isEmpty ? licenseUrl : licenseName,
+          fileName: uri.pathSegments.isEmpty ? pageTitle : uri.pathSegments.last,
+          url: uri,
+          variants: [variant],
+          durationSeconds: duration,
+        );
+      }
+    } catch (_) {
+      if (cancelToken?.isCancelled == true) rethrow;
+    }
+    return null;
+  }
+
 }
