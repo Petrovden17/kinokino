@@ -47,14 +47,19 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
   }
 
   void _scheduleUpdateChecks() {
-    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    // The Android TV app has its own update channel and must not install the
+    // regular Android APK. Regular Android and Windows check while running.
+    if (widget.tvMode ||
+        (defaultTargetPlatform != TargetPlatform.windows &&
+            defaultTargetPlatform != TargetPlatform.android)) return;
     _checkIfUpdateCheckDue();
     _updateTimer?.cancel();
     _updateTimer = Timer.periodic(const Duration(minutes: 1), (_) => _checkIfUpdateCheckDue());
   }
 
   Future<void> _checkIfUpdateCheckDue() async {
-    if (_updateCheckRunning || !_settings.settings.autoUpdatesEnabled || _updatePromptShown) return;
+    if (_updateCheckRunning || !_settings.settings.autoUpdatesEnabled ||
+        _updatePromptShown || Supabase.instance.client.auth.currentUser == null) return;
     _updateCheckRunning = true;
     try {
       final due = await _settings.isUpdateCheckDue(_settings.settings.updateIntervalHours);
