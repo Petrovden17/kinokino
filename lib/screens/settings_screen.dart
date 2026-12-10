@@ -176,8 +176,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final release = _betaRelease;
     final asset = release?['beta_asset'];
     final url = asset is Map ? (asset['browser_download_url'] ?? '').toString() : '';
+    final rawParts = asset is Map && asset['parts'] is List ? asset['parts'] as List : const [];
+    final parts = rawParts
+        .map((part) => part.toString())
+        .where((partUrl) => partUrl.isNotEmpty)
+        .toList();
     final tag = (release?['tag_name'] ?? '').toString();
-    if (url.isEmpty || tag.isEmpty) {
+    if ((url.isEmpty && parts.isEmpty) || tag.isEmpty) {
       setState(() => _notice = 'Бета-сборка пока не опубликована. Нажми «Проверить» позже.');
       return;
     }
@@ -186,6 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _updates.downloadAndInstall(AppUpdateInfo(
         tag: tag,
         downloadUrl: url,
+        downloadParts: parts,
         notes: (release?['body'] ?? '').toString(),
       ));
     } catch (e) {
