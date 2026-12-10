@@ -37,7 +37,6 @@ class BetaReleaseService {
     if (latest is! Map) return null;
     final build = int.tryParse((latest['build'] ?? '').toString());
     final url = (latest['downloadUrl'] ?? '').toString();
-    if (build == null || url.isEmpty) return null;
     final filename = (latest['filename'] ?? '').toString();
     final rawParts = latest['parts'];
     final parts = rawParts is List
@@ -47,6 +46,7 @@ class BetaReleaseService {
             .where((partUrl) => partUrl.isNotEmpty)
             .toList()
         : <String>[];
+    if (build == null || (url.isEmpty && parts.isEmpty)) return null;
     final tag = 'beta-$build';
     return {
       'tag_name': tag,
