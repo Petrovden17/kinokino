@@ -49,6 +49,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       id: id,
       title: row['title'] as String? ?? 'Без названия',
       posterPath: row['poster_path'] as String?,
+      releaseDate: row['release_date'] as String? ?? '',
       mediaType: row['media_type'] as String? ?? 'movie',
     );
     await Navigator.push(context, MaterialPageRoute(builder: (_) => MediaDetailsScreen(item: item)));
@@ -68,7 +69,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           selected: {_tab}, onSelectionChanged: (v) => setState(() => _tab = v.first),
         )),
       Expanded(child: FutureBuilder(future: _load(), builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.cloud_off, size: 42), const SizedBox(height: 12), const Text('Не удалось загрузить библиотеку. Проверь подключение и повтори попытку.', textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton.icon(onPressed: () => setState(() {}), icon: const Icon(Icons.refresh), label: const Text('Повторить'))])));
         final rows = snapshot.data!;
         if (rows.isEmpty) return const Center(child: Text('Здесь пока пусто.'));
         return ListView.separated(itemCount: rows.length, separatorBuilder: (_, __) => const Divider(height: 1),
