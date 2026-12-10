@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
 import 'package:dpad/dpad.dart';
@@ -31,6 +35,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _tmdb = TmdbService();
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  Timer? _searchDebounce;
+  List<MediaItem> _recentlyOpened = [];
   final _scroll = ScrollController();
   int _page = 1;
   bool _hasMore = true;
@@ -59,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadGenres();
     _loadTrending();
     _loadCreatorAccess();
+    _loadRecentlyOpened();
   }
 
   Future<void> _loadCreatorAccess() async {
@@ -119,6 +127,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _searchDebounce?.cancel();
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -241,6 +251,57 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _loadRecentlyOpened() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('recently_opened_media') ?? '[]';
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final items = decoded
+          .whereType<Map>()
+          .map((row) => MediaItem.fromJson(Map<String, dynamic>.from(row)))
+          .where((item) => item.id > 0)
+          .toList();
+      if (mounted) setState(() => _recentlyOpened = items.take(12).toList());
+    } catch (_) {}
+  }
+
+  Future<void> _saveRecentlyOpened(MediaItem item) async {
+    final key = '${item.mediaType}:${item.id}';
+    final next = [item, ..._recentlyOpened.where((e) => '${e.mediaType}:${e.id}' != key)].take(12).toList();
+    if (mounted) setState(() => _recentlyOpened = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = next.map((e) => {
+        'id': e.id, 'title': e.title, 'poster_path': e.posterPath,
+        'backdrop_path': e.backdropPath, 'release_date': e.releaseDate,
+        'vote_average': e.voteAverage, 'vote_count': e.voteCount,
+        'popularity': e.popularity, 'genre_ids': e.genreIds, 'media_type': e.mediaType,
+      }).toList();
+      await prefs.setString('recently_opened_media', jsonEncode(data));
+    } catch (_) {}
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {});
+    _searchDebounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() { _items = []; _error = null; _loading = false; });
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 450), () => _searchMedia(value));
+  }
+
+  void _selectTab(int index) {
+    setState(() => _selectedTab = index);
+    if (index == 3 && !widget.tvMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedTab == 3) {
+          _searchFocus.requestFocus();
+        }
+      });
+    }
+  }
+
   Future<void> _searchMedia(String value) async {
     if (value.trim().isEmpty) { _loadTrending(); return; }
     setState(() => _loading = true);
@@ -266,6 +327,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _open(MediaItem item) async {
+    await _saveRecentlyOpened(item);
     await Navigator.push(context, MaterialPageRoute(builder: (_) => MediaDetailsScreen(
       item: item,
       tvMode: widget.tvMode,
@@ -495,22 +557,70 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _searchPage() => Column(children:[
-    Padding(padding:const EdgeInsets.fromLTRB(18,18,18,12),child:Row(children:[
-      const Expanded(child:Text('Поиск',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900))),
-      IconButton(onPressed:(){_search.clear();_loadTrending();setState((){});},icon:const Icon(Icons.close_rounded))])),
-    Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:TextField(
-      controller:_search,textInputAction:TextInputAction.search,onSubmitted:_searchMedia,
-      decoration:InputDecoration(hintText:'Фильм, сериал или актёр',prefixIcon:const Icon(Icons.search_rounded),
-        suffixIcon:IconButton(onPressed:()=>_searchMedia(_search.text),icon:const Icon(Icons.arrow_forward_rounded))))),
-    if(_search.text.isEmpty) const Padding(padding:EdgeInsets.fromLTRB(18,18,18,8),
-      child:Align(alignment:Alignment.centerLeft,child:Text('Популярное сейчас',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)))),
-    Expanded(child:CustomScrollView(slivers:[
-      if(_search.text.isEmpty) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:14),
-        child:Wrap(spacing:8,runSpacing:4,children:[
-          for(final g in const [('Боевики',28),('Комедии',35),('Драмы',18),('Фантастика',878),('Ужасы',27)])
-            ActionChip(label:Text(g.$1),onPressed:(){setState(()=>_genreId=g.$2);_applyFilters();})]))),
-      _grid(),
-    ])),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+      child: Row(children:[
+        Expanded(child: TextField(
+          controller: _search,
+          focusNode: _searchFocus,
+          autofocus: false,
+          textInputAction: TextInputAction.search,
+          onChanged: _onSearchChanged,
+          onSubmitted: (value) {
+            _searchDebounce?.cancel();
+            _searchMedia(value);
+          },
+          decoration: InputDecoration(
+            hintText: 'Поиск',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: _search.text.isEmpty ? null : IconButton(
+              tooltip: 'Очистить',
+              onPressed: () {
+                _search.clear();
+                _onSearchChanged('');
+                _searchFocus.requestFocus();
+              },
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+        )),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'Найти',
+          onPressed: () {
+            _searchDebounce?.cancel();
+            _searchMedia(_search.text);
+          },
+          icon: const Icon(Icons.search_rounded, color: Color(0xFF079BE8)),
+        ),
+      ]),
+    ),
+    Expanded(child: _search.text.trim().isEmpty
+      ? _recentlyOpened.isEmpty
+        ? const Center(child: Text('Начни вводить название фильма или сериала',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)))
+        : ListView(
+            padding: const EdgeInsets.only(bottom: 20),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                child: Row(children: [
+                  const Expanded(child: Text('Недавно открывали',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                  TextButton(
+                    onPressed: () async {
+                      setState(() => _recentlyOpened = []);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.remove('recently_opened_media');
+                    },
+                    child: const Text('Очистить'),
+                  ),
+                ]),
+              ),
+              _strip(_recentlyOpened),
+            ],
+          )
+      : CustomScrollView(slivers: [_grid()])),
   ]);
 
   Widget _favoritesPage() => Column(children:[
@@ -617,7 +727,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? Row(children: [
               NavigationRail(
                 selectedIndex: _selectedTab,
-                onDestinationSelected: (i) => setState(() => _selectedTab = i),
+                onDestinationSelected: _selectTab,
                 labelType: NavigationRailLabelType.all,
                 backgroundColor: const Color(0xFF394852),
                 indicatorColor: const Color(0x33079BE8),
@@ -632,7 +742,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ])
           : content,
       bottomNavigationBar: tvLayout ? null : NavigationBar(
-        selectedIndex: _selectedTab, onDestinationSelected: (i) => setState(() => _selectedTab = i),
+        selectedIndex: _selectedTab, onDestinationSelected: _selectTab,
         backgroundColor: const Color(0xFF303A42), indicatorColor: const Color(0x3320B8C8), height: 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [for (var i = 0; i < names.length; i++) NavigationDestination(
