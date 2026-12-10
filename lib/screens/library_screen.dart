@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/media_item.dart';
 import '../services/local_database.dart';
+import '../services/tmdb_service.dart';
 import 'media_details_screen.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -9,10 +10,30 @@ class LibraryScreen extends StatefulWidget {
 }
 class _LibraryScreenState extends State<LibraryScreen> {
   String _tab = 'favorites';
-  Future<List<Map<String, Object?>>> _load() {
-    if (_tab == 'history') return LocalDatabase.history();
-    if (_tab == 'ratings') return LocalDatabase.ratings();
-    return LocalDatabase.favorites();
+  Future<List<Map<String, Object?>>> _load() async {
+    final rows = _tab == 'history'
+        ? await LocalDatabase.history()
+        : _tab == 'ratings'
+            ? await LocalDatabase.ratings()
+            : await LocalDatabase.favorites();
+    // Older saved rows do not contain TMDB scores; hydrate them when opening the library.
+    await Future.wait(rows.map((row) async {
+      final current = (row['vote_average'] as num?)?.toDouble() ?? 0;
+      final id = (row['id'] as num?)?.toInt() ?? 0;
+      if (current > 0 || id <= 0) return;
+      try {
+        final type = row['media_type'] == 'tv' ? 'tv' : 'movie';
+        final details = await TmdbService().details(id, type: type);
+        final score = (details['vote_average'] as num?)?.toDouble() ?? 0;
+        if (score > 0) {
+          row['vote_average'] = score;
+          row['vote_count'] = (details['vote_count'] as num?)?.toInt() ?? 0;
+        }
+      } catch (_) {
+        // Keep the saved title visible even if metadata is temporarily unavailable.
+      }
+    }));
+    return rows;
   }
   String _formatDate(Object? value) {
     if (value == null) return 'Дата не указана';
