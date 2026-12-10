@@ -23,7 +23,6 @@ class _PosterCardState extends State<PosterCard> {
     final year = item.releaseDate.length >= 4
         ? item.releaseDate.substring(0, 4)
         : '';
-    final kind = item.mediaType == 'tv' ? 'СЕРИАЛ' : 'ФИЛЬМ';
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -52,7 +51,7 @@ class _PosterCardState extends State<PosterCard> {
             ],
           ),
           child: Material(
-            color: AppTheme.surface,
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(9),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -120,33 +119,12 @@ class _PosterCardState extends State<PosterCard> {
                             ),
                           ),
                         ),
-                        Positioned(
-                          top: 9,
-                          left: 9,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              kind,
-                              style: const TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: .7,
-                              ),
-                            ),
-                          ),
-                        ),
+
                       ],
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+                    padding: const EdgeInsets.fromLTRB(1, 8, 1, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -155,7 +133,7 @@ class _PosterCardState extends State<PosterCard> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w500,
                             height: 1.15,
                             fontSize: 12,
                           ),
@@ -165,7 +143,7 @@ class _PosterCardState extends State<PosterCard> {
                           const Icon(Icons.star_outline_rounded, size: 15, color: Color(0xFF079BE8)),
                           const SizedBox(width: 3),
                           Text(item.voteAverage.toStringAsFixed(1),
-                            style: const TextStyle(color: Color(0xFF079BE8), fontSize: 11, fontWeight: FontWeight.w700)),
+                            style: const TextStyle(color: Color(0xFF079BE8), fontSize: 11, fontWeight: FontWeight.w500)),
                           if (year.isNotEmpty) ...[
                             const SizedBox(width: 8),
                             Text(year, style: const TextStyle(color: Colors.white54, fontSize: 11)),
