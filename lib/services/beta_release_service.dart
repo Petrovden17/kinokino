@@ -1,36 +1,53 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class BetaReleaseService {
-  BetaReleaseService() : _dio = Dio(BaseOptions(
-    baseUrl: 'https://api.github.com/repos/Petrovden17/kinokino',
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 15),
-    headers: const {
-      'Accept': 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'KinoKino-Windows-App',
-    },
+  static const String _endpoint =
+      'https://rsubtcrfnpqijpwjcbyc.supabase.co/functions/v1/beta-storage';
+  static const String _publishableKey =
+      'sb_publishable_A9NQcq9Umjv5yjcYyIWEZQ_5CKetTKu';
+
+  final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
   ));
 
-  final Dio _dio;
+  String get _platform {
+    if (Platform.isWindows) return 'windows';
+    if (Platform.isAndroid) return 'android';
+    return 'android-tv';
+  }
 
   Future<Map<String, dynamic>?> latest() async {
-    final response = await _dio.get('/releases', queryParameters: {'per_page': 10});
-    final releases = response.data as List? ?? const [];
-    for (final value in releases) {
-      if (value is! Map || value['prerelease'] != true || value['draft'] == true) {
-        continue;
-      }
-      final release = Map<String, dynamic>.from(value);
-      final assets = (release['assets'] as List? ?? const [])
-          .whereType<Map>()
-          .map((asset) => Map<String, dynamic>.from(asset))
-          .where((asset) => (asset['name'] ?? '').toString().toLowerCase().endsWith('.zip'))
-          .toList();
-      if (assets.isEmpty) continue;
-      release['beta_asset'] = assets.first;
-      return release;
-    }
-    return null;
+    final token = Supabase.instance.client.auth.currentSession?.accessToken;
+    if (token == null || token.isEmpty) return null;
+    final response = await _dio.get(
+      _endpoint,
+      queryParameters: {'platform': _platform},
+      options: Options(headers: {
+        'apikey': _publishableKey,
+        'Authorization': 'Bearer $token',
+        'Accept': 'application/json',
+      }),
+    );
+    final data = response.data;
+    if (data is! Map) return null;
+    final latest = data['latest'];
+    if (latest is! Map) return null;
+    final build = int.tryParse((latest['build'] ?? '').toString());
+    final url = (latest['downloadUrl'] ?? '').toString();
+    if (build == null || url.isEmpty) return null;
+    final filename = (latest['filename'] ?? '').toString();
+    final tag = 'beta-$build';
+    return {
+      'tag_name': tag,
+      'name': 'KinoKino Beta $build',
+      'body': 'Тестовая сборка KinoKino $build.',
+      'beta_asset': {
+        'name': filename,
+        'browser_download_url': url,
+      },
+    };
   }
 }
