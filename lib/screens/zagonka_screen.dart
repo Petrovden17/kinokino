@@ -1233,7 +1233,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   debugPrint('[KinoKino] blocked new window: ${action.request.url}');
                   return false;
                 },
-                onReceivedError: (_, request, error) {
+                onReceivedError: (controller, request, error) async {
                   debugPrint(
                     '[KinoKino bootstrap] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
                   );
@@ -1242,7 +1242,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     if (!_redirectedFromKinopoisk &&
                         failedUri != null &&
                         (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
-                      _redirectToKinoKino(controller);
+                      await _redirectToKinoKino(controller);
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
@@ -1251,7 +1251,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     }
                   }
                 },
-                onReceivedHttpError: (_, request, response) {
+                onReceivedHttpError: (controller, request, response) async {
                   if (request.isForMainFrame == true &&
                       (response.statusCode ?? 0) >= 400 &&
                       mounted) {
@@ -1259,7 +1259,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     if (!_redirectedFromKinopoisk &&
                         failedUri != null &&
                         (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
-                      _redirectToKinoKino(controller);
+                      await _redirectToKinoKino(controller);
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
