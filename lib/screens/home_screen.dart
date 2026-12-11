@@ -486,6 +486,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: SizedBox(
     height: tvLayout ? 292 : 236,
     child: ListView.separated(
+      primary: false,
+      physics: const ClampingScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       scrollDirection: Axis.horizontal,
       itemCount: list.length,
@@ -535,6 +537,10 @@ class _HomeScreenState extends State<HomeScreen> {
         await Future.wait([_loadTrending(), _loadHomeSections()]);
       },
       child: ListView(
+        primary: false,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         padding: const EdgeInsets.only(bottom: 20),
         children: [
           Padding(
