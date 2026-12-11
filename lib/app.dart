@@ -182,7 +182,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
                       return HomeScreen(profileService: _profiles, settingsService: _settings, tvMode: widget.tvMode);
                     },
                   ),
-
+    );
     },
   );
 }
