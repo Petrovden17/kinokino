@@ -64,6 +64,19 @@ class CreatorService {
     }
   }
 
+  Future<void> deleteAccount(String userId) async {
+    final response = await _client.functions.invoke(
+      'creator-account-admin',
+      body: {'action': 'delete', 'user_id': userId},
+    );
+    final data = response.data is Map
+        ? Map<String, dynamic>.from(response.data as Map)
+        : <String, dynamic>{};
+    if (response.status < 200 || response.status >= 300 || data['success'] != true) {
+      throw Exception(data['error'] ?? 'Не удалось удалить аккаунт');
+    }
+  }
+
   Future<void> deleteAnnouncement(String id) async {
     await _client.from('creator_announcements').delete().eq('id', id);
   }
