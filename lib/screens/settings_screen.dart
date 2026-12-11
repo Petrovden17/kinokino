@@ -321,7 +321,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Настройки')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
+    body: SafeArea(
+      top: false,
+      bottom: true,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
       if (_notice != null) Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: Container(
@@ -472,6 +475,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             : const Icon(Icons.system_update_alt),
         onTap: _checkingUpdates ? null : _checkForUpdates,
       ),
-    ]),
+      ]),
+    ),
   );
 }
