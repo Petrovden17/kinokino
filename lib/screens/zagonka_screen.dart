@@ -1064,10 +1064,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           _playerLoading = false;
                         });
                       } else if (mounted && state == 'player') {
-                        if (!widget.tvMode &&
-                            defaultTargetPlatform == TargetPlatform.android) {
-                          _enterFullscreen();
-                        }
+                        // The site can report a player container before the
+                        // actual video is ready. Do not rotate the whole app yet.
+                        setState(() {
+                          _playerLoading = true;
+                        });
                       } else if (mounted && state == 'ready') {
                         _playerCheckToken++;
                         setState(() {
@@ -1075,7 +1076,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           _tvPlayerReady = true;
                           _tvControlsVisible = true;
                         });
-                        if (widget.tvMode) _enterFullscreen();
+                        if (widget.tvMode ||
+                            defaultTargetPlatform == TargetPlatform.android) {
+                          _enterFullscreen();
+                        }
                         _scheduleTvControlsHide();
                       }
                       return {'accepted': true};
@@ -1103,7 +1107,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStart: (controller, url) {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                 },
-                onEnterFullscreen: (_) => _enterFullscreen(),
+                // Ignore premature fullscreen requests from the page shell.
+                // Android enters landscape only after playerState reports ready.
                 onExitFullscreen: (_) => _leaveFullscreen(),
                 onLoadStop: (controller, url) async {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
