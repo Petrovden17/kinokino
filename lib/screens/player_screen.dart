@@ -589,7 +589,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       IconButton(onPressed: () => _seek(const Duration(seconds: -10)),
                         color: Colors.white, iconSize: wide ? 34 : 28, icon: const Icon(Icons.replay_10)),
                       IconButton(onPressed: !ready ? null : () async {
-                        if (value!.isPlaying) { await c.pause(); } else { await c.play(); }
+                        if (value!.isPlaying) { await c?.pause(); } else { await c?.play(); }
                         _revealControls();
                       }, color: Colors.white, iconSize: wide ? 54 : 44,
                         icon: Icon(value?.isPlaying == true ? Icons.pause : Icons.play_arrow)),
