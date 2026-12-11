@@ -8,7 +8,7 @@ import '../services/legal_source_service.dart';
 import '../services/internet_archive_service.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.onResolveInitialSource, this.tvMode = false});
+  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.onResolveInitialSource, this.onResolveSiteStream, this.tvMode = false});
   final String streamUrl;
   final String title;
   final List<ArchiveVideoVariant> variants;
@@ -17,6 +17,7 @@ class PlayerScreen extends StatefulWidget {
   final Future<ArchiveVideo?> Function(Map<String, dynamic>)? onResolveEpisode;
   final Future<ArchiveVideo?> Function(String language)? onResolveAudio;
   final Future<ArchiveVideo?> Function()? onResolveInitialSource;
+  final Future<String?> Function()? onResolveSiteStream;
   final bool tvMode;
 
   @override
@@ -68,6 +69,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) setState(() { _busy = true; _error = null; });
     VideoPlayerController? next;
     try {
+      // The KinoKino player screen is already visible at this point.
+      // Resolve the Kinopoisk → KinoKino.win source behind this native UI.
+      if (_activeUrl.trim().isEmpty && widget.onResolveSiteStream != null) {
+        final siteStream = await widget.onResolveSiteStream!()
+            .timeout(const Duration(seconds: 45));
+        if (!mounted) return;
+        if (siteStream != null && siteStream.trim().isNotEmpty) {
+          _activeUrl = siteStream.trim();
+        }
+      }
+      // If the site did not expose a direct stream, continue with the
+      // existing licensed fallback providers without closing the player UI.
       if (_activeUrl.trim().isEmpty && widget.onResolveInitialSource != null) {
         final source = await widget.onResolveInitialSource!()
             .timeout(const Duration(seconds: 55));
@@ -506,7 +519,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 const SizedBox(width: 34, height: 34,
                   child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFFFF1744))),
                 const SizedBox(height: 14),
-                Text(_activeUrl.isEmpty ? 'Ищем источник видео…' : 'Подключаем видеопоток…',
+                Text(_activeUrl.isEmpty ? 'Поиск источников видео…' : 'Подключаем видеопоток…',
                   style: const TextStyle(color: Colors.white70, fontSize: 14)),
               ])),
             if (ready && value!.isBuffering)
