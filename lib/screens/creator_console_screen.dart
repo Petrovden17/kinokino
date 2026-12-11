@@ -97,6 +97,39 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
     }
   }
 
+  Future<void> _deleteAccount(Map<String, dynamic> account) async {
+    final email = account['email']?.toString() ?? 'Без email';
+    final name = account['display_name']?.toString().trim();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Удалить аккаунт навсегда?'),
+        content: Text(
+          'Аккаунт ${name != null && name.isNotEmpty ? name : email} будет удалён из KinoKino вместе с профилем, избранным, оценками и историей просмотров. Это действие нельзя отменить.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить навсегда'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _creator.deleteAccount(account['id'].toString());
+      if (!mounted) return;
+      setState(() => _accounts.removeWhere((row) => row['id'] == account['id']));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Аккаунт и профиль удалены.')),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Не удалось удалить аккаунт: $e');
+    }
+  }
+
   Future<void> _toggleAccountBan(Map<String, dynamic> account) async {
     final banned = _isBanned(account);
     final email = account['email']?.toString() ?? 'Без email';
@@ -268,12 +301,18 @@ class _CreatorConsoleScreenState extends State<CreatorConsoleScreen> {
                 : PopupMenuButton<String>(
                     onSelected: (value) {
                       if (value == 'toggle_ban') _toggleAccountBan(account);
+                      if (value == 'delete') _deleteAccount(account);
                     },
                     itemBuilder: (_) => [
                       PopupMenuItem(
                         value: 'toggle_ban',
                         child: Text(_isBanned(account) ? 'Разблокировать' : 'Заблокировать'),
                       ),
+                      if ((account['email']?.toString().isNotEmpty ?? false))
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Удалить аккаунт', style: TextStyle(color: Colors.red)),
+                        ),
                     ],
                   ),
             )),
