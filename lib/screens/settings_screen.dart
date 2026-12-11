@@ -174,7 +174,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   bool _isNewerBeta(String tag) {
-    final latestBuild = _buildFromBetaTag(tag);
     final installedBuild = AppUpdateService.currentBuild;
     return installedBuild > 0 && latestBuild != null && latestBuild > installedBuild;
   }
