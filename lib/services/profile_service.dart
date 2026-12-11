@@ -19,24 +19,62 @@ class ProfileService {
     return null;
   }
 
+  bool _initialized = false;
+
   Future<void> initialize() async {
+    if (_initialized) return;
+    _initialized = true;
     String? raw;
-    try { raw = await _storage.read(key: _storageKey); }
-    catch (_) {}
+    try { raw = await _storage.read(key: _storageKey); } catch (_) {}
     if (raw == null) {
-      final prefs = await SharedPreferences.getInstance();
-      raw = prefs.getString(_storageKey);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        raw = prefs.getString(_storageKey);
+      } catch (_) {}
     }
-    if (raw != null) {
-      final decoded = jsonDecode(raw) as List;
-      _profiles.addAll(decoded.map((e) => UserProfile.fromJson(Map<String, dynamic>.from(e))));
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final entry in decoded) {
+            if (entry is! Map) continue;
+            try {
+              final profile = UserProfile.fromJson(Map<String, dynamic>.from(entry));
+              if (profile.id.isNotEmpty && !_profiles.any((p) => p.id == profile.id)) {
+                _profiles.add(profile);
+              }
+            } catch (_) {
+              // Skip one obsolete/corrupt local profile without losing others.
+            }
+          }
+        } else {
+          await _backupDamagedProfiles(raw);
+        }
+      } catch (_) {
+        await _backupDamagedProfiles(raw);
+      }
     }
-    try { _activeId = await _storage.read(key: 'kinokino_active_profile'); }
-    catch (_) {}
+    try { _activeId = await _storage.read(key: 'kinokino_active_profile'); } catch (_) {}
     if (_activeId == null) {
-      final prefs = await SharedPreferences.getInstance();
-      _activeId = prefs.getString('kinokino_active_profile');
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        _activeId = prefs.getString('kinokino_active_profile');
+      } catch (_) {}
     }
+    if (_activeId != null && !_profiles.any((p) => p.id == _activeId)) {
+      _activeId = _profiles.isEmpty ? null : _profiles.first.id;
+      if (_activeId != null) {
+        try { await _writeValue('kinokino_active_profile', _activeId!); } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _backupDamagedProfiles(String raw) async {
+    // Preserve the original blob for recovery; do not erase the user's data.
+    try {
+      await _writeValue('${_storageKey}_recovery_backup', raw);
+      await _writeValue(_storageKey, '[]');
+    } catch (_) {}
   }
 
   Future<String> createProfile({
