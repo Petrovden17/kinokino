@@ -32,6 +32,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   InAppWebViewController? _activePlayerController;
   Timer? _tvControlsTimer;
   Timer? _tvPointerTimer;
+  Timer? _connectionWatchdog;
   bool _tvControlsVisible = true;
   bool _tvPlayerReady = false;
   double _tvPlaybackSpeed = 1.0;
@@ -51,6 +52,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   @override
   void initState() {
     super.initState();
+    // Never leave the user on an endless connection screen if the provider
+    // does not expose a playable stream or its JavaScript bridge never fires.
+    _connectionWatchdog = Timer(const Duration(seconds: 35), () {
+      if (mounted && !_nativeStreamCaptured) {
+        _tryNextPlayerSource('provider connection timed out');
+      }
+    });
     AdFilterEngine.instance.initialize().then((_) {
       debugPrint('[KinoKino] network filter engine ready: ${AdFilterEngine.instance.ruleCount} rules');
     }).catchError((Object error) {
@@ -576,10 +584,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             // produced its launch control yet. Keep polling for it and for video.
             document.documentElement.style.cssText += ';background:#000!important;overflow:hidden!important';
             document.body.style.cssText += ';background:#000!important;overflow:hidden!important;margin:0!important;padding:0!important';
-            for (const child of Array.from(document.body.children)) {
-              if (child.querySelector && child.querySelector('video,iframe')) continue;
-              child.style.setProperty('visibility', 'hidden', 'important');
-            }
+            // The whole WebView is already visually hidden by Flutter.
+            // Do not hide DOM branches here: a later-inserted play button would
+            // inherit visibility:hidden and could never be discovered/clicked.
             return false;
           }
           if (autoLaunch && launchActivated) return true;
@@ -771,6 +778,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       return;
     }
     _nativeStreamCaptured = true;
+    _connectionWatchdog?.cancel();
     debugPrint('[StreamBridge] handing direct media to KinoKino PlayerScreen: $rawUrl');
     _playerCheckToken++;
     await _leaveFullscreen();
@@ -1046,6 +1054,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   void dispose() {
     _tvControlsTimer?.cancel();
     _tvPointerTimer?.cancel();
+    _connectionWatchdog?.cancel();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
