@@ -39,6 +39,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _tvPointerVisible = false;
   Offset _tvPointerPosition = const Offset(0.5, 0.5);
   bool _pageLoaded = false;
+  bool _redirectedFromKinopoisk = false;
   bool _playerLoading = false;
   bool _nativeStreamCaptured = false;
   bool _playerWindowOpened = false;
@@ -85,6 +86,24 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
 
   WebUri get _pageUrl => _urlForSource(_sourceAttemptIndex);
+
+  WebUri get _kinopoiskUrl {
+    final id = widget.kinopoiskId;
+    if (id == null || id <= 0) return _pageUrl;
+    final type = widget.isSeries ? 'series' : 'film';
+    return WebUri('https://www.kinopoisk.ru/$type/$id/');
+  }
+
+  bool _isKinopoiskUrl(WebUri? url) =>
+      url != null && (url.host == 'kinopoisk.ru' || url.host.endsWith('.kinopoisk.ru'));
+
+  Future<void> _redirectToKinoKino(InAppWebViewController controller) async {
+    if (_redirectedFromKinopoisk || !mounted) return;
+    _redirectedFromKinopoisk = true;
+    _pageLoaded = false;
+    debugPrint('[KinoKino] Kinopoisk ID resolved; opening $_pageUrl');
+    await controller.loadUrl(urlRequest: URLRequest(url: _pageUrl));
+  }
 
   Future<void> _selectPlayerSource(int index) async {
     if (!mounted || index < 0 || index >= _playerSourceHosts.length ||
@@ -1094,7 +1113,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 // embedded controls are never part of the visible app UI.
                 opacity: 0,
                 child: InAppWebView(
-                initialUrlRequest: URLRequest(url: _pageUrl),
+                initialUrlRequest: URLRequest(url: _kinopoiskUrl),
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
                 onWebViewCreated: (controller) {
@@ -1185,6 +1204,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStop: (controller, url) async {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino bootstrap] loaded: $url');
+                  if (!_redirectedFromKinopoisk && _isKinopoiskUrl(url)) {
+                    await _redirectToKinoKino(controller);
+                    return;
+                  }
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
                   if (!_pageLoaded) {
@@ -1214,6 +1237,12 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   );
                   if (request.isForMainFrame == true && mounted) {
                     final failedUri = Uri.tryParse(request.url.toString());
+                    if (!_redirectedFromKinopoisk &&
+                        failedUri != null &&
+                        (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
+                      _redirectToKinoKino(controller);
+                      return;
+                    }
                     final currentUri = Uri.parse(_pageUrl.toString());
                     if (failedUri?.host == currentUri.host) {
                       _tryNextPlayerSource('network error: ${error.description}');
@@ -1225,6 +1254,12 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                       (response.statusCode ?? 0) >= 400 &&
                       mounted) {
                     final failedUri = Uri.tryParse(request.url.toString());
+                    if (!_redirectedFromKinopoisk &&
+                        failedUri != null &&
+                        (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
+                      _redirectToKinoKino(controller);
+                      return;
+                    }
                     final currentUri = Uri.parse(_pageUrl.toString());
                     if (failedUri?.host == currentUri.host) {
                       _tryNextPlayerSource('HTTP ${response.statusCode}');
