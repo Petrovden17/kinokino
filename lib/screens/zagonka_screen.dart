@@ -1131,6 +1131,19 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           _enterFullscreen();
                         }
                         _scheduleTvControlsHide();
+                        // Some providers expose only a cross-origin iframe and
+                        // never reveal a direct media URL to the app. Do not
+                        // leave the user on an endless loading screen.
+                        final readyToken = _playerCheckToken;
+                        Future<void>.delayed(const Duration(seconds: 18), () {
+                          if (mounted &&
+                              !_nativeStreamCaptured &&
+                              readyToken == _playerCheckToken) {
+                            _tryNextPlayerSource(
+                              'provider did not expose a direct media URL',
+                            );
+                          }
+                        });
                       }
                       return {'accepted': true};
                     },
