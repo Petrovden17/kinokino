@@ -230,7 +230,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final release = _betaRelease;
     final tag = (release?['tag_name'] ?? '').toString();
     final name = (release?['name'] ?? tag).toString();
-    final latestBuild = _buildFromBetaTag(tag);
     final installedBuild = AppUpdateService.currentBuild;
     final updateAvailable = _isNewerBeta(tag);
     return Card(
