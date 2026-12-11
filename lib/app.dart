@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:dpad/dpad.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/auth_screen.dart';
 import 'screens/zagonka_screen.dart';
+import 'screens/consent_screen.dart';
 import 'services/auth_service.dart';
 import 'services/profile_service.dart';
 import 'services/settings_service.dart';
@@ -25,6 +27,8 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
   final SettingsService _settings = SettingsService();
   final AppUpdateService _updates = AppUpdateService();
   bool _ready = false;
+  bool _consentAccepted = false;
+  static const String _consentStorageKey = 'kinokino_terms_version';
   bool _updatePromptShown = false;
   String? _profileEnsuredForUser;
   Timer? _updateTimer;
@@ -41,8 +45,21 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
     // must not strand a successfully authenticated user on a loading screen.
     try { await _profiles.initialize(); } catch (_) {}
     try { await _settings.initialize(); } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    final accepted = prefs.getString(_consentStorageKey) == ConsentScreen.version;
     if (!mounted) return;
-    setState(() => _ready = true);
+    setState(() {
+      _consentAccepted = accepted;
+      _ready = true;
+    });
+    if (accepted) _scheduleUpdateChecks();
+  }
+
+  Future<void> _acceptConsent() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_consentStorageKey, ConsentScreen.version);
+    if (!mounted) return;
+    setState(() => _consentAccepted = true);
     _scheduleUpdateChecks();
   }
 
@@ -148,22 +165,24 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
             title: 'KinoKino Android player smoke test',
             kinopoiskId: 258687,
           )
-        : StreamBuilder<AuthState>(
-            stream: Supabase.instance.client.auth.onAuthStateChange,
-            builder: (context, snapshot) {
-              final user = Supabase.instance.client.auth.currentUser;
-              if (user == null) return AuthScreen(tvMode: widget.tvMode);
-              if (_profileEnsuredForUser != user.id) {
-                _profileEnsuredForUser = user.id;
-                AuthService().ensureProfile(user.id, user.userMetadata?['display_name'] as String?)
-                  .catchError((_) { _profileEnsuredForUser = null; });
-              }
-              return _ready
-                ? HomeScreen(profileService: _profiles, settingsService: _settings, tvMode: widget.tvMode)
-                : const Scaffold(body: Center(child: CircularProgressIndicator()));
-            },
-          ),
-    );
+        : !_ready
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : !_consentAccepted
+                ? ConsentScreen(onAccepted: _acceptConsent)
+                : StreamBuilder<AuthState>(
+                    stream: Supabase.instance.client.auth.onAuthStateChange,
+                    builder: (context, snapshot) {
+                      final user = Supabase.instance.client.auth.currentUser;
+                      if (user == null) return AuthScreen(tvMode: widget.tvMode);
+                      if (_profileEnsuredForUser != user.id) {
+                        _profileEnsuredForUser = user.id;
+                        AuthService().ensureProfile(user.id, user.userMetadata?['display_name'] as String?)
+                          .catchError((_) { _profileEnsuredForUser = null; });
+                      }
+                      return HomeScreen(profileService: _profiles, settingsService: _settings, tvMode: widget.tvMode);
+                    },
+                  ),
+
     },
   );
 }
