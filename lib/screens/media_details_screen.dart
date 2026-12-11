@@ -648,6 +648,11 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         : '$_displayTitle · S${(episodeForPlayer['season_number'] as num?)?.toInt() ?? 1}E${(episodeForPlayer['episode_number'] as num?)?.toInt() ?? 1} — ${episodeForPlayer['name'] ?? ''}';
     setState(() => _searchingPlayback = true);
     try {
+      final rawKinopoiskId = _kpFilm?['kinopoiskId'] ??
+          _kpFilm?['filmId'] ?? _kpFilm?['kinopoisk_id'] ?? _kpFilm?['id'];
+      final kinopoiskId = _resolvedKinopoiskId ?? (rawKinopoiskId is num
+          ? rawKinopoiskId.toInt()
+          : int.tryParse('$rawKinopoiskId'));
       // Open the native KinoKino player immediately. The site resolver runs
       // as a transparent route above it, so the player UI remains visible
       // while Kinopoisk ID lookup and the KinoKino.win page are loading.
@@ -657,6 +662,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         title: playerTitle,
         preferredVideoQuality: widget.preferredVideoQuality,
         onResolveSiteStream: () async {
+          if (kinopoiskId == null || kinopoiskId <= 0) return null;
           final result = await Navigator.of(context).push<Object?>(
             PageRouteBuilder<Object?>(
               opaque: false,
