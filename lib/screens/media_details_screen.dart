@@ -8,6 +8,7 @@ import '../services/internet_archive_service.dart';
 import '../services/local_database.dart';
 import '../widgets/poster_card.dart';
 import 'player_screen.dart';
+import 'zagonka_screen.dart';
 class MediaDetailsScreen extends StatefulWidget {
   const MediaDetailsScreen({super.key, required this.item, this.preferredAudioLanguage = 'auto', this.preferredVideoQuality = 'auto', this.tvMode = false});
   final MediaItem item;
@@ -645,6 +646,29 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         : '$_displayTitle · S${(episodeForPlayer['season_number'] as num?)?.toInt() ?? 1}E${(episodeForPlayer['episode_number'] as num?)?.toInt() ?? 1} — ${episodeForPlayer['name'] ?? ''}';
     setState(() => _searchingPlayback = true);
     try {
+      // Try the previously integrated KinoKino.win embedded player first.
+      // A null result means the user backed out; false means no player was
+      // detected and the legal native providers should be tried next.
+      final rawKinopoiskId = _kpFilm?['kinopoiskId'] ??
+          _kpFilm?['filmId'] ?? _kpFilm?['kinopoisk_id'] ?? _kpFilm?['id'];
+      final kinopoiskId = rawKinopoiskId is num
+          ? rawKinopoiskId.toInt()
+          : int.tryParse('$rawKinopoiskId');
+      if (kinopoiskId != null && kinopoiskId > 0) {
+        final siteResult = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute<bool>(builder: (_) => ZagonkaScreen(
+            title: playerTitle,
+            kinopoiskId: kinopoiskId,
+            isSeries: _type == 'tv',
+            tvMode: widget.tvMode,
+          )),
+        );
+        if (!mounted || siteResult != false) return;
+      }
+
+      // Fallback: direct legal video files from Internet Archive, then
+      // Wikimedia Commons, using the existing native KinoKino player.
       await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
         tvMode: widget.tvMode,
         streamUrl: '',
