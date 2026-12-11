@@ -657,16 +657,28 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           ? rawKinopoiskId.toInt()
           : int.tryParse('$rawKinopoiskId'));
       if (kinopoiskId != null && kinopoiskId > 0) {
-        final siteResult = await Navigator.push<bool>(
+        final siteResult = await Navigator.push<Object?>(
           context,
-          MaterialPageRoute<bool>(builder: (_) => ZagonkaScreen(
+          MaterialPageRoute<Object?>(builder: (_) => ZagonkaScreen(
             title: playerTitle,
             kinopoiskId: kinopoiskId,
             isSeries: _type == 'tv',
             tvMode: widget.tvMode,
           )),
         );
-        if (!mounted || siteResult != false) return;
+        if (!mounted) return;
+        if (siteResult is String && siteResult.trim().isNotEmpty) {
+          // A direct HTTPS media manifest/file was captured from the site and
+          // is now played by the native KinoKino video_player surface.
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
+            tvMode: widget.tvMode,
+            streamUrl: siteResult,
+            title: playerTitle,
+            preferredVideoQuality: widget.preferredVideoQuality,
+          )));
+          return;
+        }
+        if (siteResult != false) return;
       }
 
       // Fallback: direct legal video files from Internet Archive, then
