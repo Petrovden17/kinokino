@@ -93,6 +93,9 @@ class _PosterCardState extends State<PosterCard> {
                                 imageUrl:
                                     'https://image.tmdb.org/t/p/w185${item.posterPath}',
                                 fit: BoxFit.cover,
+                                // New cache namespace bypasses stale/corrupt poster files
+                                // left by older app versions without clearing all app data.
+                                cacheKey: 'kinokino-poster-v2-${item.posterPath}',
                                 memCacheWidth: 240,
                                 maxWidthDiskCache: 240,
                                 fadeInDuration: const Duration(milliseconds: 120),
