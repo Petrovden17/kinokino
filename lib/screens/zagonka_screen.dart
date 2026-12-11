@@ -1076,7 +1076,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         }
       },
       child: Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.transparent,
       body: Stack(
         fit: StackFit.expand,
         children: [
