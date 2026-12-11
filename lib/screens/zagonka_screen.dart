@@ -495,8 +495,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             if (finished) return;
             finished = true;
             setTimeout(() => notify('ready'), 500);
-            // Ask Android WebView to enter native fullscreen video mode.
-            try { if (typeof target.requestFullscreen === 'function') target.requestFullscreen().catch(() => {}); } catch (_) {}
+            // Keep fullscreen under Flutter's control. WebView's native
+            // requestFullscreen can suspend the hybrid-composition surface on
+            // some Android devices after the orientation change.
           };
           if (isFrame) {
             target.addEventListener('load', ready, {once:true});
@@ -1220,7 +1221,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   });
                   _leaveFullscreen();
                 },
-                onEnterFullscreen: (_) => _enterFullscreen(),
+                // Do not enter Android's native WebView fullscreen mode.
+                // The Flutter screen owns orientation and system-bar handling.
                 onExitFullscreen: (_) => _leaveFullscreen(),
                 onCreateWindow: (_, nested) async {
                   debugPrint('[KinoKino player] blocked nested popup: ${nested.request.url}');
