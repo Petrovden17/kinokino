@@ -138,9 +138,26 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           };
           const hasPlayer = Array.from(document.querySelectorAll('video,iframe')).some((el) => {
             if (!visible(el)) return false;
-            if (el.tagName === 'VIDEO') return true;
-            const u = (el.src || '').toLowerCase();
-            return !!u && !/doubleclick|adservice|analytics|metrika|captcha|banner|reklam|advert|popunder/i.test(u);
+            if (el.tagName === 'VIDEO') {
+              return !!(el.currentSrc || el.src) &&
+                (el.readyState > 0 || el.videoWidth > 0 || el.videoHeight > 0);
+            }
+            const raw = el.src || '';
+            if (!raw || /^(about:blank|javascript:)/i.test(raw)) return false;
+            try {
+              const u = new URL(raw, location.href);
+              if (u.origin === location.origin ||
+                  /(^|\\.)kinokino\\.win$/i.test(u.hostname)) return false;
+              const hints = [u.hostname, u.pathname, u.search, el.title || '',
+                el.id || '', typeof el.className === 'string' ? el.className : '']
+                .join(' ').toLowerCase();
+              if (/doubleclick|adservice|analytics|metrika|captcha|banner|reklam|advert|popunder|tracker|promo|sponsor/i.test(hints)) return false;
+              const rect = el.getBoundingClientRect();
+              const playerHint = /player|video|embed|stream|kodik|alloha|collaps|videocdn|kinogo|movie|watch/i.test(hints);
+              const largeFrame = rect.width >= Math.min(320, innerWidth * 0.55) &&
+                rect.height >= Math.min(180, innerHeight * 0.35);
+              return playerHint || largeFrame;
+            } catch (_) { return false; }
           });
           const text = (document.body?.innerText || '').toLowerCase();
           const notFound = /ничего не найдено|фильм не найден|сериал не найден|материал не найден|контент не найден|страница не найдена|404|not found|no results/i.test(text);
