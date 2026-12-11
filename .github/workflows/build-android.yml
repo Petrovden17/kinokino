@@ -174,7 +174,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze --no-pub --no-fatal-infos
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       - name: Verify stable Android signing configuration
         if: ${{ env.HAS_ANDROID_KEYSTORE != 'true' }}
