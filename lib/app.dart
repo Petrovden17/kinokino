@@ -45,8 +45,14 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
     // must not strand a successfully authenticated user on a loading screen.
     try { await _profiles.initialize(); } catch (_) {}
     try { await _settings.initialize(); } catch (_) {}
-    final prefs = await SharedPreferences.getInstance();
-    final accepted = prefs.getString(_consentStorageKey) == ConsentScreen.version;
+    var accepted = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      accepted = prefs.getString(_consentStorageKey) == ConsentScreen.version;
+    } catch (_) {
+      // Damaged preferences must not leave the app stuck on the splash screen.
+      // Consent is requested again when its stored state cannot be read.
+    }
     if (!mounted) return;
     setState(() {
       _consentAccepted = accepted;
@@ -56,8 +62,12 @@ class _KinoKinoAppState extends State<KinoKinoApp> {
   }
 
   Future<void> _acceptConsent() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_consentStorageKey, ConsentScreen.version);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_consentStorageKey, ConsentScreen.version);
+    } catch (_) {
+      // Keep this session usable; consent will be requested again next launch.
+    }
     if (!mounted) return;
     setState(() => _consentAccepted = true);
     _scheduleUpdateChecks();
