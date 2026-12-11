@@ -91,10 +91,23 @@ class _PosterCardState extends State<PosterCard> {
                               )
                             : CachedNetworkImage(
                                 imageUrl:
-                                    'https://image.tmdb.org/t/p/w342${item.posterPath}',
+                                    'https://image.tmdb.org/t/p/w185${item.posterPath}',
                                 fit: BoxFit.cover,
+                                memCacheWidth: 240,
+                                maxWidthDiskCache: 240,
+                                fadeInDuration: const Duration(milliseconds: 120),
                                 placeholder: (_, __) => const ColoredBox(
                                   color: AppTheme.surfaceRaised,
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppTheme.aqua,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                                 errorWidget: (_, __, ___) => const ColoredBox(
                                   color: Color(0xFF202B3D),
