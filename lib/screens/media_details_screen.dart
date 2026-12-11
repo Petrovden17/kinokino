@@ -648,46 +648,31 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         : '$_displayTitle · S${(episodeForPlayer['season_number'] as num?)?.toInt() ?? 1}E${(episodeForPlayer['episode_number'] as num?)?.toInt() ?? 1} — ${episodeForPlayer['name'] ?? ''}';
     setState(() => _searchingPlayback = true);
     try {
-      // Try the previously integrated KinoKino.win embedded player first.
-      // A null result means the user backed out; false means no player was
-      // detected and the legal native providers should be tried next.
-      final rawKinopoiskId = _kpFilm?['kinopoiskId'] ??
-          _kpFilm?['filmId'] ?? _kpFilm?['kinopoisk_id'] ?? _kpFilm?['id'];
-      final kinopoiskId = _resolvedKinopoiskId ?? (rawKinopoiskId is num
-          ? rawKinopoiskId.toInt()
-          : int.tryParse('$rawKinopoiskId'));
-      if (kinopoiskId != null && kinopoiskId > 0) {
-        final siteResult = await Navigator.push<Object?>(
-          context,
-          MaterialPageRoute<Object?>(builder: (_) => ZagonkaScreen(
-            title: playerTitle,
-            kinopoiskId: kinopoiskId,
-            isSeries: _type == 'tv',
-            tvMode: widget.tvMode,
-          )),
-        );
-        if (!mounted) return;
-        if (siteResult is String && siteResult.trim().isNotEmpty) {
-          // A direct HTTPS media manifest/file was captured from the site and
-          // is now played by the native KinoKino video_player surface.
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
-            tvMode: widget.tvMode,
-            streamUrl: siteResult,
-            title: playerTitle,
-            preferredVideoQuality: widget.preferredVideoQuality,
-          )));
-          return;
-        }
-        if (siteResult != false) return;
-      }
-
-      // Fallback: direct legal video files from Internet Archive, then
-      // Wikimedia Commons, using the existing native KinoKino player.
+      // Open the native KinoKino player immediately. The site resolver runs
+      // as a transparent route above it, so the player UI remains visible
+      // while Kinopoisk ID lookup and the KinoKino.win page are loading.
       await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
         tvMode: widget.tvMode,
         streamUrl: '',
         title: playerTitle,
         preferredVideoQuality: widget.preferredVideoQuality,
+        onResolveSiteStream: () async {
+          final result = await Navigator.of(context).push<Object?>(
+            PageRouteBuilder<Object?>(
+              opaque: false,
+              barrierColor: Colors.transparent,
+              transitionDuration: Duration.zero,
+              reverseTransitionDuration: Duration.zero,
+              pageBuilder: (_, __, ___) => ZagonkaScreen(
+                title: playerTitle,
+                kinopoiskId: kinopoiskId,
+                isSeries: _type == 'tv',
+                tvMode: widget.tvMode,
+              ),
+            ),
+          );
+          return result is String && result.trim().isNotEmpty ? result.trim() : null;
+        },
         onResolveInitialSource: () => _resolveInitialPlaybackSource(
           sourceTitle: sourceTitle,
           expectedRuntime: expectedRuntime,
