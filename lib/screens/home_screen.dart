@@ -518,15 +518,37 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openHomeSection(List<MediaItem> items, String type) {
+    setState(() {
+      _type = type;
+      _catalogSection = type == 'tv' ? 'Сериалы' : 'Фильмы';
+      _genreId = null;
+      _sort = 'popularity.desc';
+      _search.clear();
+      _items = List<MediaItem>.from(items);
+      _page = 1;
+      _hasMore = false;
+      _loading = false;
+      _error = null;
+      _selectedTab = 1;
+    });
+  }
+
   Widget _homePage() {
-    Widget section(String title, List<MediaItem> items) => Column(
+    Widget section(String title, List<MediaItem> items, {VoidCallback? onSeeAll}) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
           child: Row(children: [
             Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-            Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 22),
+            if (onSeeAll != null)
+              IconButton(
+                tooltip: 'Открыть: $title',
+                visualDensity: VisualDensity.compact,
+                onPressed: onSeeAll,
+                icon: const Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 22),
+              ),
           ]),
         ),
         if (items.isNotEmpty) _strip(items),
@@ -555,10 +577,10 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 180, child: Center(child: CircularProgressIndicator())),
           if (_error != null && _foreignMovies.isEmpty && _russianMovies.isEmpty)
             Padding(padding: const EdgeInsets.all(24), child: Text(_error!)),
-          section('Популярные зарубежные фильмы', _foreignMovies),
-          section('Популярные российские фильмы', _russianMovies),
-          section('Популярные зарубежные сериалы', _foreignSeries),
-          section('Популярные российские сериалы', _russianSeries),
+          section('Популярные зарубежные фильмы', _foreignMovies, onSeeAll: () => _openHomeSection(_foreignMovies, 'movie')),
+          section('Популярные российские фильмы', _russianMovies, onSeeAll: () => _openHomeSection(_russianMovies, 'movie')),
+          section('Популярные зарубежные сериалы', _foreignSeries, onSeeAll: () => _openHomeSection(_foreignSeries, 'tv')),
+          section('Популярные российские сериалы', _russianSeries, onSeeAll: () => _openHomeSection(_russianSeries, 'tv')),
           FutureBuilder<List<Map<String, Object?>>>(
             future: LocalDatabase.favorites(),
             builder: (context, snapshot) {
