@@ -760,13 +760,22 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     final rawUrl = data['url']?.toString().trim() ?? '';
     final kind = data['kind']?.toString() ?? '';
     final uri = Uri.tryParse(rawUrl);
-    // Only hand a real media manifest/file to the native KinoKino player.
-    // An iframe/page URL is not a video stream and must never be treated as one.
+    // Only hand a real HTTPS media manifest/file to the native player.
+    // A provider iframe URL is a web page, not a playable media stream.
     final isDirectMedia = uri != null &&
         uri.scheme == 'https' &&
         uri.host.isNotEmpty &&
-        (kind == 'media' ||
-            RegExp(r'\\.(m3u8|mpd|mp4)
+        kind == 'media';
+    if (!isDirectMedia) {
+      debugPrint('[StreamBridge] ignored non-media resource ($kind): $rawUrl');
+      return;
+    }
+    _nativeStreamCaptured = true;
+    debugPrint('[StreamBridge] handing direct media to KinoKino PlayerScreen: $rawUrl');
+    _playerCheckToken++;
+    await _leaveFullscreen();
+    if (mounted) Navigator.of(context).pop<String>(rawUrl);
+  }
 
   Future<void> _probePlayerWindow(InAppWebViewController controller) async {
     const script = r"""
