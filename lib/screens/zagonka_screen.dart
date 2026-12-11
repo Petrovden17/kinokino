@@ -57,11 +57,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     });
   }
 
+  // KinoKino.win is the only website-first source. If its player cannot be
+  // detected, return to MediaDetailsScreen so the legal native providers run.
   static const List<String> _playerSourceHosts = <String>[
     'www.kinokino.win',
-    'ggpoisk.ru',
-    'sspoisk.ru',
-    'kinobox.tv',
   ];
 
   WebUri _urlForSource(int index) {
@@ -104,12 +103,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _playerCheckToken++;
     final nextIndex = _sourceAttemptIndex + 1;
     if (nextIndex >= _playerSourceHosts.length) {
-      debugPrint('[KinoKino] no player source left after ' + reason);
-      setState(() {
-        _pageLoaded = false;
-        _playerLoading = false;
-        _error = 'На доступных источниках плеер не найден. Попробуй позже.';
-      });
+      debugPrint('[KinoKino] KinoKino.win player unavailable: $reason; returning to legal providers');
+      await _leaveFullscreen();
+      if (mounted) Navigator.of(context).pop(false);
       return;
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
@@ -163,6 +159,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           await _tryNextPlayerSource('source reports no matching title');
         } else if (_playerLoading) {
           await _tryNextPlayerSource('player launch timed out after user activation');
+        } else if (state == 3) {
+          await _tryNextPlayerSource('no playable player or launch control detected');
         } else {
           debugPrint('[KinoKino] source page loaded; waiting for user to launch the player (state=$state)');
         }
@@ -1225,7 +1223,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
               ),
             ),
-          if (_pageLoaded && !_playerLoading && _error == null)
+          if (_playerSourceHosts.length > 1 && _pageLoaded && !_playerLoading && _error == null)
             Positioned(
               top: 12,
               right: 12,
