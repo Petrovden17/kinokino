@@ -39,6 +39,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Offset _tvPointerPosition = const Offset(0.5, 0.5);
   bool _pageLoaded = false;
   bool _playerLoading = false;
+  bool _nativeStreamCaptured = false;
   bool _playerWindowOpened = false;
   int? _playerWindowId;
   bool _isFullscreen = false;
@@ -754,13 +755,655 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
 
   Future<void> _handleStreamBridgeCall(List<dynamic> args) async {
-    if (args.isEmpty || args.first is! Map) return;
+    if (args.isEmpty || args.first is! Map || _nativeStreamCaptured || !mounted) return;
     final data = Map<String, dynamic>.from(args.first as Map);
-    final rawUrl = data['url']?.toString() ?? '';
+    final rawUrl = data['url']?.toString().trim() ?? '';
     final kind = data['kind']?.toString() ?? '';
-    debugPrint('[StreamBridge] detected $kind: $rawUrl');
-    // Keep the source browsing context. A bare iframe URL in a new WebView
-    // can lose the site's opener, referrer and session state.
+    final uri = Uri.tryParse(rawUrl);
+    // Only hand a real media manifest/file to the native KinoKino player.
+    // An iframe/page URL is not a video stream and must never be treated as one.
+    final isDirectMedia = uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        (kind == 'media' ||
+            RegExp(r'\\.(m3u8|mpd|mp4)
+
+  Future<void> _probePlayerWindow(InAppWebViewController controller) async {
+    const script = r"""
+      (() => {
+        const videos = Array.from(document.querySelectorAll('video')).map((v) => ({
+          src: v.currentSrc || v.src || '',
+          readyState: v.readyState,
+          networkState: v.networkState,
+          paused: v.paused,
+          width: v.videoWidth,
+          height: v.videoHeight,
+          visible: v.getBoundingClientRect().width > 0 &&
+            v.getBoundingClientRect().height > 0
+        }));
+        const frames = Array.from(document.querySelectorAll('iframe')).map((f) => ({
+          src: f.src || '',
+          width: f.clientWidth,
+          height: f.clientHeight
+        }));
+        const playerFrameCount = frames.filter((f) =>
+          /player|video|embed|stream|kinogo|kodik|alloha|videocdn/i.test(f.src) && f.width > 0 && f.height > 0
+        ).length;
+        return JSON.stringify({
+          url: location.href,
+          title: document.title,
+          readyState: document.readyState,
+          videoCount: videos.length,
+          videos,
+          iframeCount: frames.length,
+          playerFrameCount,
+          frames
+        });
+      })();
+    """;
+    for (var attempt = 1; attempt <= 8 && mounted; attempt++) {
+      try {
+        final result = await controller.evaluateJavascript(source: script);
+        debugPrint('[KinoKino PLAYER_PROBE] attempt=$attempt $result');
+      } catch (e) {
+        debugPrint('[KinoKino PLAYER_PROBE] attempt=$attempt error=$e');
+      }
+      if (attempt < 8) {
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
+    }
+  }
+
+  void _showTvControls() { if (!mounted) return; setState(() => _tvControlsVisible = true); _scheduleTvControlsHide(); }
+  void _scheduleTvPointerHide() {
+    _tvPointerTimer?.cancel();
+    if (!widget.tvMode || !_tvPointerVisible) return;
+    _tvPointerTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && _tvPointerVisible) setState(() => _tvPointerVisible = false);
+    });
+  }
+  void _scheduleTvControlsHide() {
+    _tvControlsTimer?.cancel();
+    if (!_tvPlayerReady) return;
+    _tvControlsTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && _tvPlayerReady && _tvControlsVisible) {
+        setState(() => _tvControlsVisible = false);
+      }
+    });
+  }
+  KeyEventResult _handleTvControlsKey(FocusNode node, KeyEvent event) {
+    if (!widget.tvMode || (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    // On Android TV, Back always leaves the player route and returns to the app.
+    // Never delegate Back to WebView history or expose the source website.
+    if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.goBack ||
+        key == LogicalKeyboardKey.browserBack) {
+      _tvControlsTimer?.cancel();
+      _tvPointerTimer?.cancel();
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    // Do not steal D-pad events from the visible Flutter player buttons.
+    if (_tvPlayerReady && _tvControlsVisible) {
+      _scheduleTvControlsHide();
+      return KeyEventResult.ignored;
+    }
+    // First remote activity after auto-hide reveals the bar; its first button
+    // receives autofocus and becomes the D-pad focus target.
+    if (_tvPlayerReady && !_tvControlsVisible) {
+      setState(() {
+        _tvControlsVisible = true;
+        _tvPointerVisible = false;
+      });
+      _scheduleTvControlsHide();
+      return KeyEventResult.handled;
+    }
+    if (_tvPointerVisible) _scheduleTvPointerHide();
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.gameButtonA) {
+      if (!_tvPointerVisible) {
+        setState(() {
+          _tvPointerVisible = true;
+          _tvPointerPosition = const Offset(0.5, 0.5);
+        });
+        _scheduleTvPointerHide();
+      } else {
+        _clickTvPointerTarget();
+        _scheduleTvPointerHide();
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.goBack ||
+        key == LogicalKeyboardKey.browserBack) {
+      if (_tvPointerVisible) {
+        _tvPointerTimer?.cancel();
+        setState(() => _tvPointerVisible = false);
+        return KeyEventResult.handled;
+      }
+      _showTvControls();
+      return KeyEventResult.handled;
+    }
+    const step = 0.035;
+    double dx = 0;
+    double dy = 0;
+    if (key == LogicalKeyboardKey.arrowLeft) dx = -step;
+    if (key == LogicalKeyboardKey.arrowRight) dx = step;
+    if (key == LogicalKeyboardKey.arrowUp) dy = -step;
+    if (key == LogicalKeyboardKey.arrowDown) dy = step;
+    if (dx != 0 || dy != 0) {
+      setState(() {
+        _tvPointerVisible = true;
+        _tvPointerPosition = Offset(
+          (_tvPointerPosition.dx + dx).clamp(0.015, 0.985).toDouble(),
+          (_tvPointerPosition.dy + dy).clamp(0.015, 0.985).toDouble(),
+        );
+      });
+      _scheduleTvPointerHide();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _clickTvPointerTarget() async {
+    final controller = _activePlayerController ?? _bootstrapController;
+    if (controller == null) return;
+    final x = _tvPointerPosition.dx.toStringAsFixed(4);
+    final y = _tvPointerPosition.dy.toStringAsFixed(4);
+    const prefix = r"""
+      (() => {
+        const x = window.innerWidth * __X__;
+        const y = window.innerHeight * __Y__;
+        const target = document.elementFromPoint(x, y);
+        if (!target) return false;
+        if (target.tagName === 'IFRAME') {
+          const rect = target.getBoundingClientRect();
+          const nx = Math.max(0, Math.min(1, (x - rect.left) / Math.max(1, rect.width)));
+          const ny = Math.max(0, Math.min(1, (y - rect.top) / Math.max(1, rect.height)));
+          try { target.contentWindow.postMessage({channel:'kino-tv-pointer', x:nx, y:ny}, '*'); } catch (_) {}
+          return true;
+        }
+        const options = {bubbles:true, cancelable:true, view:window, clientX:x, clientY:y};
+        try { target.dispatchEvent(new PointerEvent('pointerdown', {...options, pointerId:1, pointerType:'mouse', isPrimary:true, buttons:1})); } catch (_) {}
+        try { target.dispatchEvent(new MouseEvent('mousedown', {...options, buttons:1})); } catch (_) {}
+        try { target.dispatchEvent(new PointerEvent('pointerup', {...options, pointerId:1, pointerType:'mouse', isPrimary:true, buttons:0})); } catch (_) {}
+        try { target.dispatchEvent(new MouseEvent('mouseup', {...options, buttons:0})); } catch (_) {}
+        target.dispatchEvent(new MouseEvent('click', options));
+        return true;
+      })();
+    """;
+    final script = prefix.replaceAll('__X__', x).replaceAll('__Y__', y);
+    try {
+      await controller.evaluateJavascript(source: script);
+    } catch (error) {
+      debugPrint('[KinoKino TV pointer] click failed: $error');
+    }
+  }
+
+  Widget _buildTvPointer() {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final left = constraints.maxWidth * _tvPointerPosition.dx - 13;
+            final top = constraints.maxHeight * _tvPointerPosition.dy - 13;
+            return Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: top,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0x33FFD21F),
+                      border: Border.all(color: const Color(0xFFFFD21F), width: 2.5),
+                      boxShadow: const [
+                        BoxShadow(color: Colors.black87, blurRadius: 5, spreadRadius: 1),
+                      ],
+                    ),
+                    child: Center(
+                      child: Container(
+                        width: 5,
+                        height: 5,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(0xFFFFD21F),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+  Future<void> _sendTvPlayerCommand(String action, {double? value}) async {
+    final controller = _activePlayerController ?? _bootstrapController; if (controller == null) return;
+    final valueLiteral = value == null ? 'null' : value.toStringAsFixed(2);
+    final script = """(() => { const message = {channel:'kino-tv-player', action:'$action', value:$valueLiteral};
+      document.querySelectorAll('video').forEach((video) => { try {
+        if (message.action === 'playPause') video.paused ? video.play() : video.pause();
+        if (message.action === 'seekBack') video.currentTime = Math.max(0, video.currentTime - 10);
+        if (message.action === 'seekForward') video.currentTime = Math.min(video.duration || Infinity, video.currentTime + 10);
+        if (message.action === 'speed') video.playbackRate = message.value;
+      } catch (_) {} });
+      document.querySelectorAll('iframe').forEach((frame) => { try { frame.contentWindow.postMessage(message, '*'); } catch (_) {} });
+    })();""";
+    try { await controller.evaluateJavascript(source: script); _showTvControls(); } catch (error) { debugPrint('[KinoKino TV controls] $action failed: $error'); }
+  }
+  Widget _tvControlButton({required IconData icon, required String label, required VoidCallback? onPressed, bool autofocus = false}) {
+    final enabled = onPressed != null;
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: IconButton(
+      autofocus: autofocus, onPressed: onPressed, tooltip: label, iconSize: 27,
+      color: enabled ? Colors.white : Colors.white30, focusColor: const Color(0x99FFD21F),
+      style: IconButton.styleFrom(backgroundColor: enabled ? const Color(0x55333333) : const Color(0x22222222), shape: const CircleBorder(), side: BorderSide(color: enabled ? const Color(0x55FFFFFF) : Colors.white12), padding: const EdgeInsets.all(14)),
+      icon: Icon(icon)));
+  }
+  Widget _buildTvPlayerControls() {
+    return Positioned(left: 28, right: 28, bottom: 24, child: Focus(
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent || event is KeyRepeatEvent) _scheduleTvControlsHide();
+        return KeyEventResult.ignored;
+      },
+      child: SafeArea(child: Material(
+      color: const Color(0xE8171A20), borderRadius: BorderRadius.circular(22), elevation: 18,
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _tvControlButton(icon: Icons.replay_10_rounded, label: 'Назад на 10 секунд', autofocus: true, onPressed: () => _sendTvPlayerCommand('seekBack')),
+          _tvControlButton(icon: Icons.play_arrow_rounded, label: 'Пауза / воспроизведение', onPressed: () => _sendTvPlayerCommand('playPause')),
+          _tvControlButton(icon: Icons.forward_10_rounded, label: 'Вперёд на 10 секунд', onPressed: () => _sendTvPlayerCommand('seekForward')),
+          const SizedBox(width: 12),
+          _tvControlButton(icon: Icons.speed_rounded, label: 'Скорость ' + _tvPlaybackSpeed.toString() + '×', onPressed: () { const speeds = <double>[1.0, 1.25, 1.5, 1.75, 2.0, 0.75]; final next = speeds[(speeds.indexOf(_tvPlaybackSpeed) + 1) % speeds.length]; setState(() => _tvPlaybackSpeed = next); _sendTvPlayerCommand('speed', value: next); }),
+          _tvControlButton(icon: Icons.skip_previous_rounded, label: 'Предыдущая серия недоступна', onPressed: null),
+          _tvControlButton(icon: Icons.skip_next_rounded, label: 'Следующая серия недоступна', onPressed: null),
+          _tvControlButton(icon: Icons.subtitles_rounded, label: 'Субтитры недоступны', onPressed: null),
+        ]),
+        const SizedBox(height: 4),
+        Text('← / → — выбор   •   OK — нажать   •   Скорость: ' + _tvPlaybackSpeed.toString() + '×', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+      ]))))));
+  }
+
+  @override
+  void dispose() {
+    _tvControlsTimer?.cancel();
+    _tvPointerTimer?.cancel();
+    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      // TV Back exits this screen to the app; it must never navigate WebView history.
+      canPop: widget.tvMode || _playerWindowId == null,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!widget.tvMode && !didPop && _playerWindowId != null) {
+          setState(() {
+            _playerWindowId = null;
+            _playerWindowOpened = false;
+            _activePlayerController = null;
+          });
+          _leaveFullscreen();
+        }
+      },
+      child: Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Keep the source page alive for cookies/session and popup creation,
+          // but never expose its catalogue or film page on screen.
+          // Keep the opener WebView alive for cookies/session and the native
+          // windowId, but never let its catalogue page paint over the real player.
+          // Opacity preserves the platform view; Offstage/removal can destroy the
+          // WebView window relationship on Android.
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: true,
+              child: Opacity(
+                // The website is a hidden source resolver only. Its page and
+                // embedded controls are never part of the visible app UI.
+                opacity: 0,
+                child: InAppWebView(
+                initialUrlRequest: URLRequest(url: _pageUrl),
+                initialSettings: _webSettings,
+                initialUserScripts: _popupGuardScripts,
+                onWebViewCreated: (controller) {
+                  _bootstrapController = controller;
+                  controller.addJavaScriptHandler(
+                    handlerName: 'streamBridge',
+                    callback: (args) {
+                      _handleStreamBridgeCall(args);
+                      return {'accepted': true};
+                    },
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'playerState',
+                    callback: (args) {
+                      final state = args.isNotEmpty && args.first is Map
+                          ? (args.first as Map)['state']?.toString()
+                          : null;
+                      if (mounted && state == 'loading') {
+                        setState(() {
+                          _playerLoading = true;
+                        });
+                        final current = _bootstrapController;
+                        if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
+                      } else if (mounted && state == 'launch') {
+                        setState(() {
+                          _playerLoading = false;
+                        });
+                      } else if (mounted && state == 'player') {
+                        // The site can report a player container before the
+                        // actual video is ready. Do not rotate the whole app yet.
+                        setState(() {
+                          _playerLoading = true;
+                        });
+                      } else if (mounted && state == 'ready') {
+                        _playerCheckToken++;
+                        setState(() {
+                          _playerLoading = false;
+                          _tvPlayerReady = true;
+                          _tvControlsVisible = true;
+                        });
+                        if (widget.tvMode ||
+                            defaultTargetPlatform == TargetPlatform.android) {
+                          _enterFullscreen();
+                        }
+                        _scheduleTvControlsHide();
+                      }
+                      return {'accepted': true};
+                    },
+                  );
+                },
+                shouldInterceptRequest: (controller, request) =>
+                    _interceptAdResource(controller, request),
+                shouldOverrideUrlLoading: (controller, action) async {
+                  final target = action.request.url?.toString();
+                  final source = _sourceUrlByController[controller] ?? _pageUrl.toString();
+                  final listBlocked = target != null &&
+                      AdFilterEngine.instance.shouldBlock(
+                        rawUrl: target,
+                        sourceUrl: source,
+                        isMainFrame: action.isForMainFrame,
+                        headers: null,
+                      );
+                  if (_isAdvertisingUrl(target) || listBlocked) {
+                    debugPrint('[KinoKino] blocked ad navigation: $target');
+                    return NavigationActionPolicy.CANCEL;
+                  }
+                  return NavigationActionPolicy.ALLOW;
+                },
+                onLoadStart: (controller, url) {
+                  if (url != null) _sourceUrlByController[controller] = url.toString();
+                },
+                // Ignore premature fullscreen requests from the page shell.
+                // Android enters landscape only after playerState reports ready.
+                onExitFullscreen: (_) => _leaveFullscreen(),
+                onLoadStop: (controller, url) async {
+                  if (url != null) _sourceUrlByController[controller] = url.toString();
+                  debugPrint('[KinoKino bootstrap] loaded: $url');
+                  await _installAdHiding(controller);
+                  await _installStreamBridge(controller);
+                  if (!_pageLoaded) {
+                    _pageLoaded = true;
+                    _scheduleTvControlsHide();
+                    if (mounted) setState(() {
+                      _playerLoading = false;
+                      _tvPlayerReady = false;
+                      _tvControlsVisible = true;
+                    });
+                    await _activateSitePlayer(controller);
+                    if (mounted) setState(() {});
+                    _schedulePlayerCheck(controller, const Duration(seconds: 12));
+                  }
+                },
+                // Attach the original popup WebView in this screen. It
+                // retains opener/session/referrer state and the site's user gesture.
+                onCreateWindow: (_, action) async {
+                  // The desired KinoKino player is embedded in the current page.
+                  // Reject all new windows so ad pop-ups/pop-unders never load.
+                  debugPrint('[KinoKino] blocked new window: ${action.request.url}');
+                  return false;
+                },
+                onReceivedError: (_, request, error) {
+                  debugPrint(
+                    '[KinoKino bootstrap] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
+                  );
+                  if (request.isForMainFrame == true && mounted) {
+                    final failedUri = Uri.tryParse(request.url.toString());
+                    final currentUri = Uri.parse(_pageUrl.toString());
+                    if (failedUri?.host == currentUri.host) {
+                      _tryNextPlayerSource('network error: ${error.description}');
+                    }
+                  }
+                },
+                onReceivedHttpError: (_, request, response) {
+                  if (request.isForMainFrame == true &&
+                      (response.statusCode ?? 0) >= 400 &&
+                      mounted) {
+                    final failedUri = Uri.tryParse(request.url.toString());
+                    final currentUri = Uri.parse(_pageUrl.toString());
+                    if (failedUri?.host == currentUri.host) {
+                      _tryNextPlayerSource('HTTP ${response.statusCode}');
+                    }
+                  }
+                },
+                  onConsoleMessage: (_, message) =>
+                      debugPrint('[KinoKino bootstrap console] ${message.message}'),
+                ),
+              ),
+            ),
+          ),
+          if (_playerWindowId != null)
+            Positioned.fill(
+              child: InAppWebView(
+                key: ValueKey('kino-inline-player-$_playerWindowId'),
+                windowId: _playerWindowId,
+                onWebViewCreated: (controller) { _activePlayerController = controller; },
+                initialSettings: _webSettings,
+                initialUserScripts: _popupGuardScripts,
+                onLoadStart: (controller, url) {
+                  if (url != null) _sourceUrlByController[controller] = url.toString();
+                  debugPrint('[KinoKino player] loading: $url');
+                },
+                shouldInterceptRequest: (controller, request) =>
+                    _interceptAdResource(controller, request),
+                shouldOverrideUrlLoading: (controller, action) async {
+                  final target = action.request.url?.toString();
+                  if (defaultTargetPlatform == TargetPlatform.android &&
+                      action.isForMainFrame &&
+                      !_isAllowedPlayerMainFrameUrl(target)) {
+                    debugPrint('[KinoKino] blocked top-level redirect: $target');
+                    return NavigationActionPolicy.CANCEL;
+                  }
+                  final source = _sourceUrlByController[controller] ?? _pageUrl.toString();
+                  final listBlocked = target != null &&
+                      AdFilterEngine.instance.shouldBlock(
+                        rawUrl: target,
+                        sourceUrl: source,
+                        isMainFrame: action.isForMainFrame,
+                        headers: null,
+                      );
+                  if (_isAdvertisingUrl(target) || listBlocked) {
+                    debugPrint('[KinoKino player] blocked ad navigation: $target');
+                    return NavigationActionPolicy.CANCEL;
+                  }
+                  return NavigationActionPolicy.ALLOW;
+                },
+                onLoadStop: (controller, url) async {
+                  debugPrint('[KinoKino player] loaded: $url');
+                  await _installAdHiding(controller);
+                  await _installStreamBridge(controller);
+                  _probePlayerWindow(controller);
+                },
+                onReceivedError: (_, request, error) => debugPrint(
+                  '[KinoKino player] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
+                ),
+                onReceivedHttpError: (_, request, response) => debugPrint(
+                  '[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}',
+                ),
+                onCloseWindow: (_) {
+                  if (mounted) setState(() {
+                    _playerWindowId = null;
+                    _playerWindowOpened = false;
+                  });
+                  _leaveFullscreen();
+                },
+                // Do not enter Android's native WebView fullscreen mode.
+                // The Flutter screen owns orientation and system-bar handling.
+                onExitFullscreen: (_) => _leaveFullscreen(),
+                onCreateWindow: (_, nested) async {
+                  debugPrint('[KinoKino player] blocked nested popup: ${nested.request.url}');
+                  return false;
+                },
+              ),
+            ),
+          if (_playerSourceHosts.length > 1 && _pageLoaded && !_playerLoading && _error == null)
+            Positioned(
+              top: 12,
+              right: 12,
+              child: SafeArea(
+                child: PopupMenuButton<int>(
+                  tooltip: 'Сменить плеер',
+                  onSelected: _selectPlayerSource,
+                  color: const Color(0xFF202124),
+                  icon: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xDD202124),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0x66FFD21F)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.swap_horiz_rounded, color: Color(0xFFFFD21F), size: 19),
+                        SizedBox(width: 5),
+                        Text('Сменить плеер', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                  itemBuilder: (context) => [
+                    for (var i = 0; i < _playerSourceHosts.length; i++)
+                      PopupMenuItem<int>(
+                        value: i,
+                        child: Row(
+                          children: [
+                            Icon(
+                              i == _sourceAttemptIndex ? Icons.radio_button_checked : Icons.radio_button_off,
+                              color: const Color(0xFFFFD21F),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Text('Плеер ${i + 1}', style: const TextStyle(color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          if (!_pageLoaded && !_playerWindowOpened)
+            const Positioned.fill(
+              child: ColoredBox(color: Colors.black),
+            ),
+          if (widget.tvMode && _pageLoaded && _error == null &&
+              (!_tvPlayerReady || !_tvControlsVisible))
+            Positioned.fill(
+              child: Focus(
+                autofocus: true,
+                onKeyEvent: _handleTvControlsKey,
+                child: const IgnorePointer(child: SizedBox.expand()),
+              ),
+            ),
+          if (widget.tvMode && _pageLoaded && _error == null && _tvPointerVisible) _buildTvPointer(),
+          if (_tvPlayerReady && _pageLoaded && _error == null && _tvControlsVisible) _buildTvPlayerControls(),
+          if (!_pageLoaded && !_playerWindowOpened)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2.5,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      _error ??
+                          (_playerLoading
+                              ? 'Загружаем видеоплеер…'
+                              : (_pageLoaded
+                                  ? 'Плеер готовится к запуску…'
+                                  : 'Подключаем плеер…')),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 16),
+                      TextButton.icon(
+                        onPressed: () async {
+                          setState(() {
+                            _error = null;
+                            _pageLoaded = false;
+                            _playerLoading = false;
+                            _tvPlayerReady = false;
+                            _tvControlsVisible = true;
+                            _sourceAttemptIndex = 0;
+                          });
+                          _playerCheckToken++;
+                          await _bootstrapController?.loadUrl(
+                            urlRequest: URLRequest(url: _urlForSource(0)),
+                          );
+                        },
+                        icon: const Icon(Icons.refresh, color: Colors.white),
+                        label: const Text(
+                          'Повторить',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      ),
+    );
+  }
+}
+, caseSensitive: false)
+                .hasMatch(uri.path));
+    if (!isDirectMedia) {
+      debugPrint('[StreamBridge] ignored non-media resource ($kind): $rawUrl');
+      return;
+    }
+    _nativeStreamCaptured = true;
+    debugPrint('[StreamBridge] handing direct media to KinoKino PlayerScreen: $rawUrl');
+    _playerCheckToken++;
+    await _leaveFullscreen();
+    if (mounted) Navigator.of(context).pop<String>(rawUrl);
   }
 
   Future<void> _probePlayerWindow(InAppWebViewController controller) async {
