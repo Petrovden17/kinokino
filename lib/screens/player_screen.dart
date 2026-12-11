@@ -72,11 +72,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // The KinoKino player screen is already visible at this point.
       // Resolve the Kinopoisk → KinoKino.win source behind this native UI.
       if (_activeUrl.trim().isEmpty && widget.onResolveSiteStream != null) {
-        final siteStream = await widget.onResolveSiteStream!()
-            .timeout(const Duration(seconds: 45));
-        if (!mounted) return;
-        if (siteStream != null && siteStream.trim().isNotEmpty) {
-          _activeUrl = siteStream.trim();
+        try {
+          final siteStream = await widget.onResolveSiteStream!()
+              .timeout(const Duration(seconds: 45));
+          if (!mounted) return;
+          if (siteStream != null && siteStream.trim().isNotEmpty) {
+            _activeUrl = siteStream.trim();
+          }
+        } catch (e) {
+          debugPrint('[KinoKino] site source resolution failed; trying fallback: $e');
         }
       }
       // If the site did not expose a direct stream, continue with the
