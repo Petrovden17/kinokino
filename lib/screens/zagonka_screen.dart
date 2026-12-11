@@ -809,7 +809,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     }
   }
 
-  void _showTvControls() { if (!widget.tvMode || !mounted) return; setState(() => _tvControlsVisible = true); _scheduleTvControlsHide(); }
+  void _showTvControls() { if (!mounted) return; setState(() => _tvControlsVisible = true); _scheduleTvControlsHide(); }
   void _scheduleTvPointerHide() {
     _tvPointerTimer?.cancel();
     if (!widget.tvMode || !_tvPointerVisible) return;
@@ -819,7 +819,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
   void _scheduleTvControlsHide() {
     _tvControlsTimer?.cancel();
-    if (!widget.tvMode || !_tvPlayerReady) return;
+    if (!_tvPlayerReady) return;
     _tvControlsTimer = Timer(const Duration(seconds: 5), () {
       if (mounted && _tvPlayerReady && _tvControlsVisible) {
         setState(() => _tvControlsVisible = false);
@@ -983,7 +983,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     );
   }
   Future<void> _sendTvPlayerCommand(String action, {double? value}) async {
-    final controller = _activePlayerController ?? _bootstrapController; if (!widget.tvMode || controller == null) return;
+    final controller = _activePlayerController ?? _bootstrapController; if (controller == null) return;
     final valueLiteral = value == null ? 'null' : value.toStringAsFixed(2);
     final script = """(() => { const message = {channel:'kino-tv-player', action:'$action', value:$valueLiteral};
       document.querySelectorAll('video').forEach((video) => { try {
@@ -1322,7 +1322,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
               ),
             ),
           if (widget.tvMode && _pageLoaded && _error == null && _tvPointerVisible) _buildTvPointer(),
-          if (widget.tvMode && _pageLoaded && _error == null && _tvControlsVisible) _buildTvPlayerControls(),
+          if (_tvPlayerReady && _pageLoaded && _error == null && _tvControlsVisible) _buildTvPlayerControls(),
           if (!_pageLoaded && !_playerWindowOpened)
             Center(
               child: Padding(
