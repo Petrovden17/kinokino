@@ -536,17 +536,51 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           const video = Array.from(document.querySelectorAll('video')).find(isVisible);
           if (video) revealWhenReady(video, false);
         };
+        const isolateLaunchSurface = (candidate) => {
+          // Keep the source document alive for cookies/referrer, but show only
+          // its real launch control while the embedded player is being created.
+          document.documentElement.style.cssText += ';background:#000!important;overflow:hidden!important;width:100%!important;height:100%!important';
+          document.body.style.cssText += ';background:#000!important;overflow:hidden!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important';
+          let branch = candidate;
+          while (branch && branch !== document.body && branch.parentElement) {
+            const parent = branch.parentElement;
+            for (const sibling of Array.from(parent.children)) {
+              if (sibling !== branch) sibling.style.setProperty('visibility', 'hidden', 'important');
+            }
+            branch = parent;
+          }
+          candidate.setAttribute('tabindex', '0');
+          Object.entries({
+            position:'fixed', left:'50%', top:'50%', transform:'translate(-50%, -50%)',
+            'z-index':'2147483647', visibility:'visible', opacity:'1',
+            'pointer-events':'auto', 'min-width':'220px', 'min-height':'52px',
+            'font-size':'16px', padding:'14px 24px', 'border-radius':'12px',
+            background:'#202020', color:'#fff', border:'1px solid #666'
+          }).forEach(([key,value]) => candidate.style.setProperty(key,value,'important'));
+          candidate.style.setProperty('outline', '3px solid #FFD21F', 'important');
+          try { candidate.focus({preventScroll:true}); } catch (_) {}
+        };
         const launch = () => {
           const nodes = Array.from(document.querySelectorAll(
-            'a,button,[role="button"],input[type="button"],input[type="submit"]'
+            'a,button,[role="button"],input[type="button"],input[type="submit"],[class*="play"],[class*="watch"],[id*="play"],[id*="watch"]'
           ));
           const candidate = nodes.find((node) => {
             const text = ((node.innerText || node.value || node.getAttribute('aria-label') || '') + ' ' +
-              (node.getAttribute('title') || '')).trim().toLowerCase();
+              (node.getAttribute('title') || '') + ' ' + (typeof node.className === 'string' ? node.className : '') + ' ' + (node.id || '')).trim().toLowerCase();
             return isVisible(node) &&
-              /смотреть онлайн|смотреть фильм|смотреть сери|смотреть|watch online|watch now|play|воспроизвести|запустить/.test(text);
+              /смотреть онлайн|смотреть фильм|смотреть сери|смотреть|watch online|watch now|play|воспроизвести|запустить|play-button|watch-button|player-button/.test(text);
           });
-          if (!candidate) return false;
+          if (!candidate) {
+            // Do not expose the catalogue/article shell if the site has not
+            // produced its launch control yet. Keep polling for it and for video.
+            document.documentElement.style.cssText += ';background:#000!important;overflow:hidden!important';
+            document.body.style.cssText += ';background:#000!important;overflow:hidden!important;margin:0!important;padding:0!important';
+            for (const child of Array.from(document.body.children)) {
+              if (child.querySelector && child.querySelector('video,iframe')) continue;
+              child.style.setProperty('visibility', 'hidden', 'important');
+            }
+            return false;
+          }
           if (autoLaunch && launchActivated) return true;
           if (!launchNotified) {
             launchNotified = true;
@@ -563,26 +597,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             }, 120);
             return true;
           }
-          // Keep the original visible launch control for non-TV platforms.
-          let branch = candidate;
-          while (branch && branch !== document.body && branch.parentElement) {
-            const parent = branch.parentElement;
-            for (const sibling of Array.from(parent.children)) {
-              if (sibling !== branch) sibling.style.setProperty('visibility', 'hidden', 'important');
-            }
-            branch.style.setProperty('visibility', 'visible', 'important');
-            branch = parent;
-          }
-          candidate.setAttribute('tabindex', '0');
-          Object.entries({
-            position:'fixed', left:'50%', top:'50%', transform:'translate(-50%, -50%)',
-            'z-index':'2147483647', visibility:'visible', opacity:'1',
-            'pointer-events':'auto', 'min-width':'220px', 'min-height':'52px',
-            'font-size':'16px', padding:'14px 24px', 'border-radius':'12px',
-            background:'#202020', color:'#fff', border:'1px solid #666'
-          }).forEach(([key,value]) => candidate.style.setProperty(key,value,'important'));
-          candidate.style.setProperty('outline', '3px solid #FFD21F', 'important');
-          try { candidate.focus({preventScroll:true}); } catch (_) {}
+          // Show only the original play/watch control, never the full site page.
+          isolateLaunchSurface(candidate);
           return true;
         };
         document.addEventListener('click', (event) => {
