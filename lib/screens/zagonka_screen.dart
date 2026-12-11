@@ -94,8 +94,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     return WebUri('https://www.kinopoisk.ru/$type/$id/');
   }
 
-  bool _isKinopoiskUrl(WebUri? url) =>
-      url != null && (url.host == 'kinopoisk.ru' || url.host.endsWith('.kinopoisk.ru'));
+  bool _isKinopoiskUrl(WebUri? url) {
+    final host = Uri.tryParse(url?.toString() ?? '')?.host ?? '';
+    return host == 'kinopoisk.ru' || host.endsWith('.kinopoisk.ru');
+  }
 
   Future<void> _redirectToKinoKino(InAppWebViewController controller) async {
     if (_redirectedFromKinopoisk || !mounted) return;
