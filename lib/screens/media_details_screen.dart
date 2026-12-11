@@ -21,6 +21,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
   final _tmdb = TmdbService();
   final _kinopoisk = KinopoiskService();
   Map<String, dynamic>? _kpFilm;
+  int? _resolvedKinopoiskId;
   List<Map<String, dynamic>> _kpSeasons = [];
   List<Map<String, dynamic>> _kpVideos = [];
 
@@ -228,6 +229,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
             selected['kinopoisk_id'] ?? selected['id'];
         final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId') ?? 0;
         if (id > 0) {
+          _resolvedKinopoiskId = id;
           try { kpFilm = await _kinopoisk.film(id); } catch (_) {}
           if (_type == 'tv') {
             try { kpSeasons = await _kinopoisk.seasons(id); } catch (_) {}
@@ -651,9 +653,9 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       // detected and the legal native providers should be tried next.
       final rawKinopoiskId = _kpFilm?['kinopoiskId'] ??
           _kpFilm?['filmId'] ?? _kpFilm?['kinopoisk_id'] ?? _kpFilm?['id'];
-      final kinopoiskId = rawKinopoiskId is num
+      final kinopoiskId = _resolvedKinopoiskId ?? (rawKinopoiskId is num
           ? rawKinopoiskId.toInt()
-          : int.tryParse('$rawKinopoiskId');
+          : int.tryParse('$rawKinopoiskId'));
       if (kinopoiskId != null && kinopoiskId > 0) {
         final siteResult = await Navigator.push<bool>(
           context,
