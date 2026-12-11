@@ -3,6 +3,7 @@ name: Build KinoKino for Android
 # Rebuild after correcting the Dart analyzer error in auth_service.
 # Re-run after nullable metadata access correction.
 # Re-run after removing nullable metadata conditional.
+# Rebuild after removing the unused beta build variable that failed analysis.
 
 concurrency:
   group: kinokino-android-${{ github.ref }}
