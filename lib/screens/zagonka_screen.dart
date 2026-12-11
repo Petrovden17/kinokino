@@ -627,7 +627,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         detect();
         setInterval(detect, 700);
       })();
-    """.replaceAll("__KINO_TV_AUTO_LAUNCH__", widget.tvMode ? "true" : "false");
+    """.replaceAll("__KINO_TV_AUTO_LAUNCH__", "true");
     try {
       await controller.evaluateJavascript(source: script);
       if (widget.tvMode) {
@@ -1339,7 +1339,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             ),
           if (widget.tvMode && _pageLoaded && _error == null && _tvPointerVisible) _buildTvPointer(),
           if (_tvPlayerReady && _pageLoaded && _error == null && _tvControlsVisible) _buildTvPlayerControls(),
-          if (!_pageLoaded && !_playerWindowOpened)
+          if (!_nativeStreamCaptured)
             Center(
               child: Padding(
                 padding: const EdgeInsets.all(28),
