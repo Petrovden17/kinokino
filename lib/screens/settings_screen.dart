@@ -6,7 +6,6 @@ import '../services/settings_service.dart';
 import '../services/backup_service.dart';
 import '../services/app_update_service.dart';
 import '../services/beta_release_service.dart';
-import '../services/creator_service.dart';
 import '../services/auth_service.dart';
 import '../services/tmdb_service.dart';
 
@@ -21,7 +20,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late AppSettings _value;
   String? _notice;
   bool _checkingUpdates = false;
-  bool _isCreator = false;
   bool _betaLoading = false;
   bool _betaInstalling = false;
   bool _diagnosticsRunning = false;
@@ -152,16 +150,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadBetaAccess() async {
+    if (_betaLoading) return;
+    if (mounted) setState(() => _betaLoading = true);
     try {
-      final creator = await CreatorService().isCreator();
-      if (!mounted) return;
-      setState(() => _isCreator = creator);
-      if (!creator) return;
-      setState(() => _betaLoading = true);
+      // Beta releases are available to regular signed-in users too;
+      // creator status must not control visibility of the beta section.
       final release = await BetaReleaseService().latest();
       if (mounted) setState(() => _betaRelease = release);
-    } catch (_) {
-      // Beta controls are optional and remain hidden if creator access cannot be verified.
+    } catch (e) {
+      if (mounted) setState(() => _notice = 'Не удалось проверить бета-версии: $e');
     } finally {
       if (mounted) setState(() => _betaLoading = false);
     }
@@ -342,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ),
       ),
-      if (_isCreator) ...[
+      ...[
         _betaSettingsSection(),
         const SizedBox(height: 14),
       ],
