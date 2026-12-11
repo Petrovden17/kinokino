@@ -30,7 +30,7 @@ class SettingsService extends ChangeNotifier {
 
   Future<bool> isUpdateCheckDue(int intervalHours) async {
     final last = await lastUpdateCheck();
-    return last == null || DateTime.now().difference(last) >= Duration(hours: intervalHours.clamp(1, 720));
+    return last == null || DateTime.now().difference(last) >= Duration(hours: intervalHours.clamp(1, 720).toInt());
   }
 
   Future<void> initialize() async {
@@ -46,10 +46,10 @@ class SettingsService extends ChangeNotifier {
           language: const ['ru', 'en', 'de'].contains(parsed.language) ? parsed.language : 'ru',
           defaultPlaybackSpeed: parsed.defaultPlaybackSpeed.isFinite
               ? parsed.defaultPlaybackSpeed.clamp(0.25, 3.0).toDouble() : 1.0,
-          updateIntervalHours: parsed.updateIntervalHours.clamp(1, 720),
+          updateIntervalHours: parsed.updateIntervalHours.clamp(1, 720).toInt(),
           animationSpeed: parsed.animationSpeed.isFinite
               ? parsed.animationSpeed.clamp(0.25, 3.0).toDouble() : 1.0,
-          maxChildRating: parsed.maxChildRating.clamp(0, 21),
+          maxChildRating: parsed.maxChildRating.clamp(0, 21).toInt(),
         );
       } catch (_) {
         // Remove only the invalid settings entry; keep auth, consent and user data.
