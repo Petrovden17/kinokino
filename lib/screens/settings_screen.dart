@@ -247,7 +247,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? 'Проверяем тестовые сборки…'
               : release == null
                   ? 'Пока нет опубликованной тестовой сборки для этого устройства.'
-                  : 'Последняя сборка: $name'),
+                  : installedBuild <= 0
+                      ? 'Не удалось определить установленную сборку; повторная установка заблокирована.'
+                      : updateAvailable
+                          ? 'Доступно обновление: $name (установлена сборка $installedBuild).'
+                          : 'Установлена последняя версия KinoKino ($installedBuild).'),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(
@@ -256,12 +260,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: const Text('Проверить'),
             ),
             FilledButton.icon(
-              onPressed: release == null || _betaLoading || _betaInstalling
+              onPressed: !updateAvailable || _betaLoading || _betaInstalling
                   ? null : _installBetaRelease,
               icon: _betaInstalling
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.download),
-              label: Text(_betaInstalling ? 'Устанавливаем…' : 'Установить бета-версию'),
+                  : Icon(updateAvailable ? Icons.download : Icons.check_circle_outline),
+              label: Text(_betaInstalling ? 'Устанавливаем…' : updateAvailable ? 'Установить обновление' : 'Установлено'),
             ),
           ]),
         ]),
