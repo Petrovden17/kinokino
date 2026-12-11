@@ -19,7 +19,6 @@ import '../core/theme/app_theme.dart';
 import 'auth_screen.dart';
 import 'settings_screen.dart';
 import 'preferred_video_quality_screen.dart';
-import 'library_screen.dart';
 import 'about_screen.dart';
 import 'media_details_screen.dart';
 import 'creator_console_screen.dart';
@@ -563,6 +562,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: row['title'] as String? ?? 'Без названия',
                 posterPath: row['poster_path'] as String?,
                 mediaType: row['media_type'] as String? ?? 'movie',
+                releaseDate: row['release_date'] as String? ?? '',
+                voteAverage: (row['vote_average'] as num?)?.toDouble() ?? 0,
+                voteCount: (row['vote_count'] as num?)?.toInt() ?? 0,
               )).where((e) => e.id > 0).toList();
               if (items.isEmpty) return const SizedBox.shrink();
               return section('Избранное', items);
@@ -729,24 +731,60 @@ class _HomeScreenState extends State<HomeScreen> {
       : CustomScrollView(slivers: [_grid()])),
   ]);
 
+  Future<List<Map<String,Object?>>> _loadMyRows() async {
+    final rows = switch (_mySection) {
+      'history' => await LocalDatabase.history(),
+      'ratings' => await LocalDatabase.ratings(),
+      _ => await LocalDatabase.favorites(),
+    };
+    // Older saved entries may not have TMDB metadata. Restore it on demand so
+    // scores and posters remain visible without a separate "My Library" page.
+    await Future.wait(rows.map((row) async {
+      final id = (row['id'] as num?)?.toInt() ?? 0;
+      final score = (row['vote_average'] as num?)?.toDouble() ?? 0;
+      final title = (row['title'] ?? '').toString().trim();
+      final poster = (row['poster_path'] ?? '').toString();
+      if (id <= 0 || (score > 0 && title.isNotEmpty && title != 'Без названия' && poster.isNotEmpty)) return;
+      try {
+        final type = row['media_type'] == 'tv' ? 'tv' : 'movie';
+        final details = await _tmdb.details(id, type: type);
+        final resolvedTitle = (details['title'] ?? details['name'] ?? '').toString().trim();
+        if (resolvedTitle.isNotEmpty) row['title'] = resolvedTitle;
+        final resolvedPoster = details['poster_path']?.toString();
+        if (resolvedPoster != null && resolvedPoster.isNotEmpty) row['poster_path'] = resolvedPoster;
+        final date = (details['release_date'] ?? details['first_air_date'] ?? '').toString();
+        if (date.isNotEmpty) row['release_date'] = date;
+        final rating = (details['vote_average'] as num?)?.toDouble() ?? 0;
+        if (rating > 0) {
+          row['vote_average'] = rating;
+          row['vote_count'] = (details['vote_count'] as num?)?.toInt() ?? 0;
+        }
+      } catch (_) {
+        // Keep the user's saved item visible if metadata lookup is unavailable.
+      }
+    }));
+    return rows;
+  }
+
   Widget _favoritesPage() => Column(children:[
     Padding(padding:const EdgeInsets.fromLTRB(18,18,18,10),child:Row(children:[
-      const Expanded(child:Text('Моё',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900))),
-      IconButton(onPressed:()=>_openPage(const LibraryScreen()),icon:const Icon(Icons.history_rounded))])),
-    Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
-      for(final e in const [('favorites','Избранное'),('history','Просмотренное')])
-        Expanded(child:Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(
-          label:Center(child:Text(e.$2)),selected:_mySection==e.$1,
+      const Expanded(child:Text('Моё',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)))])),
+    Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+      for(final e in const [('favorites','Избранное'),('history','Просмотрено'),('ratings','Оценки')])
+        Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:ChoiceChip(
+          label:Center(child:Text(e.$2,maxLines:1,overflow:TextOverflow.ellipsis)),selected:_mySection==e.$1,
           onSelected:(_)=>setState(()=>_mySection=e.$1),showCheckmark:false,
           selectedColor:const Color(0xFF079BE8).withValues(alpha:.22),
           backgroundColor:const Color(0xFF303A43),side:BorderSide.none)))])),
     Expanded(child:FutureBuilder<List<Map<String,Object?>>>(
-      key:ValueKey(_mySection),future:_mySection=='history'?LocalDatabase.history():LocalDatabase.favorites(),
+      key:ValueKey(_mySection),future:_loadMyRows(),
       builder:(context,snap){
-        if(!snap.hasData)return const Center(child:CircularProgressIndicator());
-        final rows=snap.data!;
+        if(snap.connectionState==ConnectionState.waiting && !snap.hasData)return const Center(child:CircularProgressIndicator());
+        if(snap.hasError)return Center(child:Text('Не удалось загрузить список: ${snap.error}'));
+        final rows=snap.data ?? const <Map<String,Object?>>[];
         if(rows.isEmpty)return Center(child:Text(_mySection=='history'
-          ?'Здесь появятся просмотренные фильмы и сериалы.':'Добавляй фильмы и сериалы в избранное.'));
+          ?'Здесь появятся просмотренные фильмы и сериалы.'
+          :_mySection=='ratings'?'Здесь появятся фильмы и сериалы, которым ты поставил оценку.':'Добавляй фильмы и сериалы в избранное.'));
         return GridView.builder(padding:const EdgeInsets.fromLTRB(14,16,14,24),
           gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount:3,childAspectRatio:.52,crossAxisSpacing:12,mainAxisSpacing:14),
@@ -754,8 +792,19 @@ class _HomeScreenState extends State<HomeScreen> {
             final row=rows[index];
             final item=MediaItem(id:(row['id'] as num?)?.toInt()??0,
               title:row['title'] as String? ?? 'Без названия',posterPath:row['poster_path'] as String?,
+              releaseDate:row['release_date'] as String? ?? '',
+              voteAverage:(row['vote_average'] as num?)?.toDouble() ?? 0,
+              voteCount:(row['vote_count'] as num?)?.toInt() ?? 0,
               mediaType:row['media_type'] as String? ?? 'movie');
-            return PosterCard(item:item,onTap:()=>_open(item));
+            final personalRating=(row['user_rating'] as num?)?.toDouble();
+            return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Expanded(child:PosterCard(item:item,onTap:()=>_open(item))),
+              if(_mySection=='ratings' && personalRating!=null)
+                Padding(padding:const EdgeInsets.only(top:3),child:Text(
+                  'Твоя оценка: ${personalRating.toStringAsFixed(0)}/10',
+                  maxLines:1,overflow:TextOverflow.ellipsis,
+                  style:const TextStyle(color:Colors.amber,fontSize:11,fontWeight:FontWeight.w600))),
+            ]);
           });
       })),
   ]);
@@ -803,7 +852,6 @@ class _HomeScreenState extends State<HomeScreen> {
       action(Icons.high_quality_outlined,'Предпочтительное качество',()=>_openPage(PreferredVideoQualityScreen(service:widget.settingsService))),
       action(Icons.share_outlined,'Рекомендовать KinoKino',(){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Спасибо, что делишься KinoKino!')));}),
-      action(Icons.history_rounded,'История просмотров',()=>_openPage(const LibraryScreen())),
       action(Icons.info_outline,'О приложении',()=>_openPage(const AboutScreen())),
       if(_isCreator)action(Icons.admin_panel_settings_outlined,'Панель создателя',()=>_openPage(const CreatorConsoleScreen())),
       if(user!=null)action(Icons.logout_rounded,'Выйти',()async{await AuthService().signOut();if(mounted)setState((){});}),
