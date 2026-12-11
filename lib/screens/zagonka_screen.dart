@@ -42,6 +42,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _redirectedFromKinopoisk = false;
   bool _playerLoading = false;
   bool _nativeStreamCaptured = false;
+  bool _sitePlayerVisible = false;
   bool _playerWindowOpened = false;
   int? _playerWindowId;
   bool _isFullscreen = false;
@@ -56,7 +57,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     // Never leave the user on an endless connection screen if the provider
     // does not expose a playable stream or its JavaScript bridge never fires.
     _connectionWatchdog = Timer(const Duration(seconds: 35), () {
-      if (mounted && !_nativeStreamCaptured) {
+      if (mounted && !_nativeStreamCaptured && !_sitePlayerVisible) {
         _tryNextPlayerSource('provider connection timed out');
       }
     });
@@ -112,6 +113,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         index == _sourceAttemptIndex) return;
     _playerCheckToken++;
     setState(() {
+      _sitePlayerVisible = false;
       _sourceAttemptIndex = index;
       _playerWindowId = null;
       _playerWindowOpened = false;
@@ -140,6 +142,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
     setState(() {
+      _sitePlayerVisible = false;
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
       _playerLoading = false;
@@ -1109,11 +1112,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           // WebView window relationship on Android.
           Positioned.fill(
             child: IgnorePointer(
-              ignoring: true,
+              ignoring: !_sitePlayerVisible,
               child: Opacity(
                 // The website is a hidden source resolver only. Its page and
                 // embedded controls are never part of the visible app UI.
-                opacity: 0,
+                opacity: _sitePlayerVisible ? 1 : 0,
                 child: InAppWebView(
                 initialUrlRequest: URLRequest(url: _kinopoiskUrl),
                 initialSettings: _webSettings,
@@ -1148,11 +1151,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         // actual video is ready. Do not rotate the whole app yet.
                         setState(() {
                           _playerLoading = true;
+                          _sitePlayerVisible = true;
                         });
                       } else if (mounted && state == 'ready') {
                         _playerCheckToken++;
                         setState(() {
                           _playerLoading = false;
+                          _sitePlayerVisible = true;
                           _tvPlayerReady = true;
                           _tvControlsVisible = true;
                         });
@@ -1161,19 +1166,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           _enterFullscreen();
                         }
                         _scheduleTvControlsHide();
-                        // Some providers expose only a cross-origin iframe and
-                        // never reveal a direct media URL to the app. Do not
-                        // leave the user on an endless loading screen.
-                        final readyToken = _playerCheckToken;
-                        Future<void>.delayed(const Duration(seconds: 18), () {
-                          if (mounted &&
-                              !_nativeStreamCaptured &&
-                              readyToken == _playerCheckToken) {
-                            _tryNextPlayerSource(
-                              'provider did not expose a direct media URL',
-                            );
-                          }
-                        });
+                        // A cross-origin provider iframe is itself the playable
+                        // surface. Keep it visible in the fullscreen WebView instead
+                        // of incorrectly reporting "video unavailable" because its
+                        // protected media URL is not readable by the parent page.
                       }
                       return {'accepted': true};
                     },
