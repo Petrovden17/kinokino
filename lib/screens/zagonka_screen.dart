@@ -1379,7 +1379,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 ),
               ),
             ),
-          if (!_pageLoaded && !_playerWindowOpened)
+          // On phones this route is a transparent resolver above PlayerScreen.
+          // Never cover the native player's initial loading UI with a black page.
+          if (widget.tvMode && !_pageLoaded && !_playerWindowOpened)
             const Positioned.fill(
               child: ColoredBox(color: Colors.black),
             ),
@@ -1394,7 +1396,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             ),
           if (widget.tvMode && _pageLoaded && _error == null && _tvPointerVisible) _buildTvPointer(),
           if (_tvPlayerReady && _pageLoaded && _error == null && _tvControlsVisible) _buildTvPlayerControls(),
-          if (!_nativeStreamCaptured)
+          // The phone's native PlayerScreen already displays 'Поиск источников…'.
+          // Keep this separate loading overlay only for the standalone TV flow.
+          if (widget.tvMode && !_nativeStreamCaptured)
             Center(
               child: Padding(
                 padding: const EdgeInsets.all(28),
