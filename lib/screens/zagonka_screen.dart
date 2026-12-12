@@ -54,11 +54,17 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   @override
   void initState() {
     super.initState();
-    // Never leave the user on an endless connection screen if the provider
-    // does not expose a playable stream or its JavaScript bridge never fires.
-    _connectionWatchdog = Timer(const Duration(seconds: 35), () {
-      if (mounted && !_nativeStreamCaptured && !_sitePlayerVisible) {
-        _tryNextPlayerSource('provider connection timed out');
+    // Keep the resolver alive while the provider builds its player. Some
+    // redirect/player pages take longer than a fixed timeout; never close the
+    // native player or reset its orientation just because detection is late.
+    _connectionWatchdog = Timer.periodic(const Duration(seconds: 35), (_) {
+      if (!mounted || _nativeStreamCaptured || _sitePlayerVisible) return;
+      final controller = _bootstrapController;
+      if (controller != null && _pageLoaded) {
+        debugPrint('[KinoKino] player still not exposed; continuing source detection');
+        _schedulePlayerCheck(controller, Duration.zero);
+      } else {
+        debugPrint('[KinoKino] waiting for Kinopoisk redirect/page load');
       }
     });
     AdFilterEngine.instance.initialize().then((_) {
@@ -206,13 +212,14 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         final state = int.tryParse(result.toString()) ?? -1;
         if (state == 2) return;
         if (state == 0) {
+          // A definitive "not found" response is different from a player
+          // that is still being injected by the redirected site.
           await _tryNextPlayerSource('source reports no matching title');
-        } else if (_playerLoading) {
-          await _tryNextPlayerSource('player launch timed out after user activation');
-        } else if (state == 3) {
-          await _tryNextPlayerSource('no playable player or launch control detected');
         } else {
-          debugPrint('[KinoKino] source page loaded; waiting for user to launch the player (state=$state)');
+          // Do not abandon the source after one probe. The redirect target
+          // may inject its launch button/player asynchronously.
+          debugPrint('[KinoKino] player not ready yet (state=$state, loading=$_playerLoading); retrying detection');
+          _schedulePlayerCheck(controller, const Duration(seconds: 8));
         }
       } catch (e) {
         debugPrint('[KinoKino] player availability check failed: $e');
@@ -446,8 +453,18 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Future<void> _leaveFullscreen() async {
     if (!_isFullscreen) return;
     _isFullscreen = false;
-    await SystemChrome.setPreferredOrientations(const []);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // ZagonkaScreen is a resolver layered over the native PlayerScreen.
+    // Returning from WebView fullscreen must not rotate that player to portrait.
+    if (defaultTargetPlatform == TargetPlatform.android && !widget.tvMode) {
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      await SystemChrome.setPreferredOrientations(const []);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
   }
 
   // The catalogue page is only a hidden bootstrap. It is never presented to
@@ -1083,8 +1100,18 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _tvControlsTimer?.cancel();
     _tvPointerTimer?.cancel();
     _connectionWatchdog?.cancel();
-    SystemChrome.setPreferredOrientations(const []);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // The native PlayerScreen remains underneath this transparent resolver.
+    // Keep its landscape/immersive mode when the resolver route is disposed.
+    if (defaultTargetPlatform == TargetPlatform.android && !widget.tvMode) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      SystemChrome.setPreferredOrientations(const []);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     super.dispose();
   }
 
@@ -1204,7 +1231,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
                 // Ignore premature fullscreen requests from the page shell.
                 // Android enters landscape only after playerState reports ready.
-                onExitFullscreen: (_) => _leaveFullscreen(),
+                onExitFullscreen: (_) {
+                  // Ignore provider/WebView fullscreen exit notifications.
+                  // The app-level native player owns orientation and bars.
+                },
                 onLoadStop: (controller, url) async {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino bootstrap] loaded: $url');
@@ -1335,7 +1365,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
                 // Do not enter Android's native WebView fullscreen mode.
                 // The Flutter screen owns orientation and system-bar handling.
-                onExitFullscreen: (_) => _leaveFullscreen(),
+                onExitFullscreen: (_) {
+                  // Ignore provider/WebView fullscreen exit notifications.
+                  // The app-level native player owns orientation and bars.
+                },
                 onCreateWindow: (_, nested) async {
                   debugPrint('[KinoKino player] blocked nested popup: ${nested.request.url}');
                   return false;
