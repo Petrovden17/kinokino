@@ -1213,7 +1213,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   // address to fixtyflux.cfd while preserving /series|film/ID
                   // and its query parameters. Let WebView follow that chain.
                   if (_isKinopoiskUrl(url)) {
-                    debugPrint('[KinoKino bootstrap] waiting for the site's own redirect from Kinopoisk');
+                    debugPrint("[KinoKino bootstrap] waiting for the site redirect from Kinopoisk");
                     return;
                   }
                   await _installAdHiding(controller);
