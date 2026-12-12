@@ -60,8 +60,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _activeVariants = widget.variants;
     _activeUrl = _preferredVariant(_activeVariants, widget.preferredVideoQuality)?.url.toString() ?? widget.streamUrl;
     _activeTitle = widget.title;
-    _initialize();
-    _enterPlayerMode();
+    // Enter immersive landscape before starting any source lookup.
+    // The first visible frame is the native KinoKino player, already fullscreen.
+    _enterPlayerMode().then((_) {
+      if (mounted) _initialize();
+    });
     _scheduleControlsHide();
   }
 
