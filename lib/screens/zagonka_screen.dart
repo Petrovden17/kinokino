@@ -1273,7 +1273,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStart: (controller, url) {
                   if (url != null) {
                     _sourceUrlByController[controller] = url.toString();
-                    if (!_isKinopoiskUrl(url)) _kinopoiskRedirectTimer?.cancel();
+                    if (_isKinopoiskUrl(url)) {
+                      _scheduleKinopoiskRedirectFallback();
+                    } else {
+                      _kinopoiskRedirectTimer?.cancel();
+                    }
                   }
                 },
                 // Ignore premature fullscreen requests from the page shell.
