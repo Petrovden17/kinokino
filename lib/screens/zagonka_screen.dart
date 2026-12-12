@@ -34,6 +34,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Timer? _tvPointerTimer;
   Timer? _connectionWatchdog;
   Timer? _kinopoiskRedirectTimer;
+  Timer? _resolverDeadlineTimer;
   bool _fixtyFluxFallbackUsed = false;
   bool _tvControlsVisible = true;
   bool _tvPlayerReady = false;
@@ -68,6 +69,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       } else {
         debugPrint('[KinoKino] waiting for Kinopoisk redirect/page load');
       }
+    });
+    // Do not leave a transparent WebView route stacked above the native
+    // player after PlayerScreen's own 45-second source-resolution timeout.
+    _resolverDeadlineTimer = Timer(const Duration(seconds: 42), () {
+      if (!mounted || _nativeStreamCaptured || _sitePlayerVisible) return;
+      debugPrint('[KinoKino] resolver deadline reached; returning control to native source fallback');
+      Navigator.of(context).maybePop(false);
     });
     AdFilterEngine.instance.initialize().then((_) {
       debugPrint('[KinoKino] network filter engine ready: ${AdFilterEngine.instance.ruleCount} rules');
@@ -1135,6 +1143,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _tvPointerTimer?.cancel();
     _connectionWatchdog?.cancel();
     _kinopoiskRedirectTimer?.cancel();
+    _resolverDeadlineTimer?.cancel();
     // The native PlayerScreen remains underneath this transparent resolver.
     // Keep its landscape/immersive mode when the resolver route is disposed.
     if (defaultTargetPlatform == TargetPlatform.android && !widget.tvMode) {
