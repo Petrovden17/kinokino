@@ -33,6 +33,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Timer? _tvControlsTimer;
   Timer? _tvPointerTimer;
   Timer? _connectionWatchdog;
+  Timer? _kinopoiskRedirectTimer;
+  bool _fixtyFluxFallbackUsed = false;
   bool _tvControlsVisible = true;
   bool _tvPlayerReady = false;
   double _tvPlaybackSpeed = 1.0;
@@ -112,6 +114,38 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _pageLoaded = false;
     debugPrint('[KinoKino] Kinopoisk ID resolved; opening $_pageUrl');
     await controller.loadUrl(urlRequest: URLRequest(url: _pageUrl));
+  }
+
+  // The expected Kinopoisk redirect normally leads to fixtyflux.cfd. If
+  // Kinopoisk hangs or returns an HTTP/network error, use the same media path
+  // directly instead of leaving the resolver waiting forever.
+  Future<void> _fallbackFromKinopoisk(String reason) async {
+    if (!mounted || _fixtyFluxFallbackUsed || _nativeStreamCaptured || _sitePlayerVisible) return;
+    final id = widget.kinopoiskId;
+    if (id == null || id <= 0) {
+      await _tryNextPlayerSource('Kinopoisk failed: $reason');
+      return;
+    }
+    _fixtyFluxFallbackUsed = true;
+    _kinopoiskRedirectTimer?.cancel();
+    final type = widget.isSeries ? 'series' : 'film';
+    final current = await _bootstrapController?.getUrl();
+    final currentUri = Uri.tryParse(current?.toString() ?? '');
+    final query = currentUri != null && _isKinopoiskUrl(WebUri(currentUri.toString()))
+        ? currentUri.hasQuery ? '?${currentUri.query}' : ''
+        : '';
+    final target = WebUri('https://fixtyflux.cfd/$type/$id/$query');
+    debugPrint('[KinoKino] Kinopoisk redirect fallback ($reason) -> $target');
+    _pageLoaded = false;
+    await _bootstrapController?.loadUrl(urlRequest: URLRequest(url: target));
+  }
+
+  void _scheduleKinopoiskRedirectFallback() {
+    _kinopoiskRedirectTimer?.cancel();
+    _kinopoiskRedirectTimer = Timer(const Duration(seconds: 18), () {
+      if (!mounted || _fixtyFluxFallbackUsed || _pageLoaded || _sitePlayerVisible) return;
+      _fallbackFromKinopoisk('redirect timeout');
+    });
   }
 
   Future<void> _selectPlayerSource(int index) async {
@@ -1100,6 +1134,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _tvControlsTimer?.cancel();
     _tvPointerTimer?.cancel();
     _connectionWatchdog?.cancel();
+    _kinopoiskRedirectTimer?.cancel();
     // The native PlayerScreen remains underneath this transparent resolver.
     // Keep its landscape/immersive mode when the resolver route is disposed.
     if (defaultTargetPlatform == TargetPlatform.android && !widget.tvMode) {
@@ -1227,7 +1262,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   return NavigationActionPolicy.ALLOW;
                 },
                 onLoadStart: (controller, url) {
-                  if (url != null) _sourceUrlByController[controller] = url.toString();
+                  if (url != null) {
+                    _sourceUrlByController[controller] = url.toString();
+                    if (!_isKinopoiskUrl(url)) _kinopoiskRedirectTimer?.cancel();
+                  }
                 },
                 // Ignore premature fullscreen requests from the page shell.
                 // Android enters landscape only after playerState reports ready.
@@ -1244,6 +1282,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   // and its query parameters. Let WebView follow that chain.
                   if (_isKinopoiskUrl(url)) {
                     debugPrint("[KinoKino bootstrap] waiting for the site redirect from Kinopoisk");
+                    _scheduleKinopoiskRedirectFallback();
                     return;
                   }
                   await _installAdHiding(controller);
@@ -1278,6 +1317,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     if (failedUri != null &&
                         (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
                       debugPrint('[KinoKino bootstrap] Kinopoisk navigation failed before redirect: ${error.description}');
+                      _fallbackFromKinopoisk('network error: ${error.description}');
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
@@ -1294,6 +1334,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     if (failedUri != null &&
                         (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
                       debugPrint('[KinoKino bootstrap] Kinopoisk HTTP error before site redirect: ${response.statusCode}');
+                      _fallbackFromKinopoisk('HTTP ${response.statusCode}');
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
