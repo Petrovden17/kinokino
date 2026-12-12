@@ -257,9 +257,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       return false;
     }
     final host = uri.host.toLowerCase();
-    // The catalog/bootstrap document may navigate only among our configured
-    // source domains. Video providers are loaded inside iframes, not as a new
-    // top-level page. This stops betting-site popunders and redirect chains.
+    // KinoKino's current redirect destination. Keep the original URL redirect
+    // chain intact instead of forcing navigation back to kinokino.win.
+    if (host == 'fixtyflux.cfd' || host.endsWith('.fixtyflux.cfd')) {
+      return true;
+    }
     return _playerSourceHosts.any((source) {
       final domain = source.startsWith('www.') ? source.substring(4) : source;
       return host == domain || host.endsWith('.$domain');
@@ -284,7 +286,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _sourceUrlByController[controller] = rawUrl;
     }
     final builtInBlocked = _isAdvertisingUrl(rawUrl);
-    final listBlocked = AdFilterEngine.instance.shouldBlock(
+    final isTrustedRedirect = request.isForMainFrame == true &&
+        _isAllowedPlayerMainFrameUrl(rawUrl);
+    final listBlocked = !isTrustedRedirect && AdFilterEngine.instance.shouldBlock(
       rawUrl: rawUrl,
       sourceUrl: sourceUrl,
       isMainFrame: request.isForMainFrame ?? false,
@@ -1180,7 +1184,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 shouldOverrideUrlLoading: (controller, action) async {
                   final target = action.request.url?.toString();
                   final source = _sourceUrlByController[controller] ?? _pageUrl.toString();
-                  final listBlocked = target != null &&
+                  final isTrustedRedirect = action.isForMainFrame == true &&
+                      _isAllowedPlayerMainFrameUrl(target);
+                  final listBlocked = target != null && !isTrustedRedirect &&
                       AdFilterEngine.instance.shouldBlock(
                         rawUrl: target,
                         sourceUrl: source,
@@ -1202,8 +1208,12 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStop: (controller, url) async {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino bootstrap] loaded: $url');
-                  if (!_redirectedFromKinopoisk && _isKinopoiskUrl(url)) {
-                    await _redirectToKinoKino(controller);
+                  // Do not replace the Kinopoisk URL with a guessed
+                  // kinokino.win URL. The site's real redirect changes the
+                  // address to fixtyflux.cfd while preserving /series|film/ID
+                  // and its query parameters. Let WebView follow that chain.
+                  if (_isKinopoiskUrl(url)) {
+                    debugPrint('[KinoKino bootstrap] waiting for the site's own redirect from Kinopoisk');
                     return;
                   }
                   await _installAdHiding(controller);
@@ -1235,10 +1245,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   );
                   if (request.isForMainFrame == true && mounted) {
                     final failedUri = Uri.tryParse(request.url.toString());
-                    if (!_redirectedFromKinopoisk &&
-                        failedUri != null &&
+                    if (failedUri != null &&
                         (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
-                      await _redirectToKinoKino(controller);
+                      debugPrint('[KinoKino bootstrap] Kinopoisk navigation failed before redirect: ${error.description}');
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
@@ -1252,10 +1261,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                       (response.statusCode ?? 0) >= 400 &&
                       mounted) {
                     final failedUri = Uri.tryParse(request.url.toString());
-                    if (!_redirectedFromKinopoisk &&
-                        failedUri != null &&
+                    if (failedUri != null &&
                         (failedUri.host == 'kinopoisk.ru' || failedUri.host.endsWith('.kinopoisk.ru'))) {
-                      await _redirectToKinoKino(controller);
+                      debugPrint('[KinoKino bootstrap] Kinopoisk HTTP error before site redirect: ${response.statusCode}');
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
