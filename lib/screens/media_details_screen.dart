@@ -665,7 +665,11 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
               ),
             ),
           );
-          return result is String && result.trim().isNotEmpty ? result.trim() : null;
+          if (result is String && result.trim().isNotEmpty) return result.trim();
+          if (result is Map && (result['url']?.toString().trim().isNotEmpty ?? false)) {
+            return Map<String, dynamic>.from(result);
+          }
+          return null;
         },
         onResolveInitialSource: () => _resolveInitialPlaybackSource(
           sourceTitle: sourceTitle,
