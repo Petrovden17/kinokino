@@ -248,6 +248,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final episodeName = (episode['name'] ?? 'Серия $number').toString();
     setState(() {
       _activeVariants = source.variants;
+      _activeHttpHeaders = <String, String>{};
       _activeUrl = _preferredVariant(source.variants, widget.preferredVideoQuality)?.url.toString() ?? source.url.toString();
       _activeTitle = '${widget.title} · S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')} — $episodeName';
       _busy = true;
