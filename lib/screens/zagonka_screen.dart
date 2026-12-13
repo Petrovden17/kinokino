@@ -455,25 +455,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           forMainFrameOnly: false,
           source: r"""
             (() => {
-              const denyPopup = () => null;
-              try {
-                Object.defineProperty(window, 'open', {
-                  configurable: false,
-                  enumerable: true,
-                  writable: false,
-                  value: denyPopup
-                });
-              } catch (_) {
-                try { window.open = denyPopup; } catch (_) {}
-              }
-              const blockBlankTarget = (event) => {
-                const link = event.target && event.target.closest
-                  ? event.target.closest('a[target="_blank"],area[target="_blank"]')
-                  : null;
-                if (!link) return;
-                event.preventDefault();
-                event.stopImmediatePropagation();
-              };
+              // Popups are filtered by the native onCreateWindow callback:
+              // only a trusted user gesture from the isolated player surface
+              // may create one. Do not blanket-disable window.open here.
               if (window.__kinoTvPointerBridgeInstalled !== true) {
                 window.__kinoTvPointerBridgeInstalled = true;
                 window.addEventListener('message', (event) => {
@@ -508,15 +492,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 (document.head || document.documentElement).appendChild(style);
                 document.querySelectorAll('video').forEach((video) => { video.controls = false; });
               }
-              document.addEventListener('click', blockBlankTarget, true);
-              document.addEventListener('auxclick', blockBlankTarget, true);
-              document.addEventListener('submit', (event) => {
-                const form = event.target;
-                if (form && form.target === '_blank') {
-                  event.preventDefault();
-                  event.stopImmediatePropagation();
-                }
-              }, true);
+              // Native popup handling validates gesture, scheme and ad hosts.
             })();
           """,
         ),
@@ -524,7 +500,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   InAppWebViewSettings get _webSettings => InAppWebViewSettings(
         javaScriptEnabled: true,
-        javaScriptCanOpenWindowsAutomatically: false,
+        javaScriptCanOpenWindowsAutomatically: true,
         mediaPlaybackRequiresUserGesture: false,
         allowsInlineMediaPlayback: true,
         domStorageEnabled: true,
@@ -534,7 +510,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         enableEncryptedMedia: true,
         enableMedia: true,
         isElementFullscreenEnabled: true,
-        supportMultipleWindows: false,
+        supportMultipleWindows: true,
         useHybridComposition: defaultTargetPlatform == TargetPlatform.android,
         mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
         transparentBackground: false,
@@ -838,8 +814,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             });
           }
         };
-        // Block unsolicited popup attempts. The real inline player remains in-page.
-        window.open = () => null;
+        // Popup windows are handled by onCreateWindow and only accepted
+        // after a trusted tap on the isolated player launch surface.
         const style = document.createElement('style');
         style.textContent = [
           'iframe[src*="doubleclick"],iframe[src*="googlesyndication"],',
@@ -1399,10 +1375,27 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 // Attach the original popup WebView in this screen. It
                 // retains opener/session/referrer state and the site's user gesture.
                 onCreateWindow: (_, action) async {
-                  // The desired KinoKino player is embedded in the current page.
-                  // Reject all new windows so ad pop-ups/pop-unders never load.
-                  debugPrint('[KinoKino] blocked new window: ${action.request.url}');
-                  return false;
+                  final target = action.request.url?.toString();
+                  final uri = Uri.tryParse(target ?? '');
+                  final trustedPlayerPopup = action.hasGesture == true &&
+                      _sitePlayerVisible &&
+                      action.isForMainFrame &&
+                      uri != null &&
+                      uri.scheme == 'https' &&
+                      uri.host.isNotEmpty &&
+                      !_isAdvertisingUrl(target);
+                  if (!trustedPlayerPopup || _playerWindowOpened) {
+                    debugPrint('[KinoKino] blocked untrusted popup: $target');
+                    return false;
+                  }
+                  debugPrint('[KinoKino] accepted trusted player popup: ${uri.host}${uri.path}');
+                  setState(() {
+                    _playerWindowId = action.windowId;
+                    _playerWindowOpened = true;
+                    _playerLoading = true;
+                    _sitePlayerVisible = true;
+                  });
+                  return true;
                 },
                 onReceivedError: (controller, request, error) async {
                   debugPrint(
@@ -1463,6 +1456,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   final target = action.request.url?.toString();
                   if (defaultTargetPlatform == TargetPlatform.android &&
                       action.isForMainFrame &&
+                      !_playerWindowOpened &&
                       !_isAllowedPlayerMainFrameUrl(target)) {
                     debugPrint('[KinoKino] blocked top-level redirect: $target');
                     return NavigationActionPolicy.CANCEL;
