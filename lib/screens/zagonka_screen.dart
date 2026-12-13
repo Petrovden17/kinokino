@@ -373,6 +373,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   ) {
     if (defaultTargetPlatform != TargetPlatform.android) return null;
 
+    _maybeCaptureDirectMediaRequest(request);
     final rawUrl = request.url.toString();
     final sourceUrl = _sourceUrlByController[controller] ?? _pageUrl.toString();
     if (request.isForMainFrame == true) {
@@ -930,7 +931,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     debugPrint('[StreamBridge] handing direct media to KinoKino PlayerScreen: $rawUrl');
     _playerCheckToken++;
     await _leaveFullscreen();
-    if (mounted) Navigator.of(context).pop<String>(rawUrl);
+    if (mounted) Navigator.of(context).pop<Map<String, dynamic>>({
+      'url': rawUrl,
+      'headers': <String, String>{},
+    });
   }
 
   Future<void> _probePlayerWindow(InAppWebViewController controller) async {
