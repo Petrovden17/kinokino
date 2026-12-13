@@ -72,7 +72,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     });
     // Do not leave a transparent WebView route stacked above the native
     // player after PlayerScreen's own 45-second source-resolution timeout.
-    _resolverDeadlineTimer = Timer(const Duration(seconds: 42), () {
+    _resolverDeadlineTimer = Timer(const Duration(seconds: 60), () {
       if (!mounted || _nativeStreamCaptured || _sitePlayerVisible) return;
       debugPrint('[KinoKino] resolver deadline reached; returning control to native source fallback');
       Navigator.of(context).maybePop(false);
