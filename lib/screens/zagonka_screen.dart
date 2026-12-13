@@ -88,6 +88,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   // detected, return to MediaDetailsScreen so the legal native providers run.
   static const List<String> _playerSourceHosts = <String>[
     'www.kinokino.win',
+    'kinobox.tv',
   ];
 
   WebUri _urlForSource(int index) {
@@ -1410,7 +1411,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
-                    if (failedUri?.host == currentUri.host) {
+                    final failedHost = failedUri?.host ?? '';
+                    final failedOnFixtyFlux = failedHost == 'fixtyflux.cfd' ||
+                        failedHost.endsWith('.fixtyflux.cfd');
+                    if (failedUri?.host == currentUri.host || failedOnFixtyFlux) {
                       _tryNextPlayerSource('network error: ${error.description}');
                     }
                   }
@@ -1427,7 +1431,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                       return;
                     }
                     final currentUri = Uri.parse(_pageUrl.toString());
-                    if (failedUri?.host == currentUri.host) {
+                    final failedHost = failedUri?.host ?? '';
+                    final failedOnFixtyFlux = failedHost == 'fixtyflux.cfd' ||
+                        failedHost.endsWith('.fixtyflux.cfd');
+                    if (failedUri?.host == currentUri.host || failedOnFixtyFlux) {
                       _tryNextPlayerSource('HTTP ${response.statusCode}');
                     }
                   }
@@ -1506,7 +1513,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
               ),
             ),
-          if (_playerSourceHosts.length > 1 && _pageLoaded && !_playerLoading && _error == null)
+          if (widget.tvMode && _playerSourceHosts.length > 1 && _pageLoaded && !_playerLoading && _error == null)
             Positioned(
               top: 12,
               right: 12,
