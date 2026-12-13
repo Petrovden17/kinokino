@@ -78,7 +78,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (_activeUrl.trim().isEmpty && widget.onResolveSiteStream != null) {
         try {
           final siteStream = await widget.onResolveSiteStream!()
-              .timeout(const Duration(seconds: 45));
+              .timeout(const Duration(seconds: 65));
           if (!mounted) return;
           if (siteStream is String && siteStream.trim().isNotEmpty) {
             _activeUrl = siteStream.trim();
