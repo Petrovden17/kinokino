@@ -354,6 +354,20 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _playerCheckToken++;
     debugPrint('[StreamBridge] captured direct media request: ' + uri.host + uri.path);
     Future<void>(() async {
+      // WebResourceRequest may omit HttpOnly cookies. Ask the same WebView
+      // cookie store for the target host before handing the stream to ExoPlayer.
+      try {
+        final cookies = await CookieManager.instance().getCookies(
+          url: WebUri(uri.toString()),
+        );
+        final cookieHeader = cookies
+            .where((cookie) => cookie.name.isNotEmpty)
+            .map((cookie) => cookie.name + '=' + cookie.value)
+            .join('; ');
+        if (cookieHeader.isNotEmpty) headers.putIfAbsent('Cookie', () => cookieHeader);
+      } catch (error) {
+        debugPrint('[StreamBridge] could not read provider cookies: $error');
+      }
       await _leaveFullscreen();
       if (!mounted) return;
       Navigator.of(context).pop<Map<String, dynamic>>({
