@@ -623,14 +623,29 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             setTimeout(() => { if (!finished) ready(); }, 5000);
           }
         };
+        const hasLaunchControl = () => Array.from(document.querySelectorAll(
+          'a,button,[role="button"],input[type="button"],input[type="submit"],[class*="play"],[class*="watch"],[id*="play"],[id*="watch"]'
+        )).some((node) => {
+          const text = ((node.innerText || node.value || node.getAttribute('aria-label') || '') + ' ' +
+            (node.getAttribute('title') || '') + ' ' +
+            (typeof node.className === 'string' ? node.className : '') + ' ' + (node.id || '')).trim().toLowerCase();
+          return isVisible(node) &&
+            /смотреть онлайн|смотреть фильм|смотреть сери|смотреть|watch online|watch now|play|воспроизвести|запустить|play-button|watch-button|player-button/.test(text);
+        });
         const detect = () => {
-          // Do not replace the site's visible play button with an iframe that
-          // may already exist but is still waiting for the user's launch action.
-          if (exposed || !launchActivated) return;
+          if (exposed) return;
           const frame = playerFrame();
-          if (frame) { revealWhenReady(frame, true); return; }
+          // Some providers create their player iframe immediately and have no
+          // separate launch button. In that case expose only that iframe; its
+          // own controls receive the user's tap, without showing the site page.
+          if (frame && (launchActivated || !hasLaunchControl())) {
+            revealWhenReady(frame, true);
+            return;
+          }
           const video = Array.from(document.querySelectorAll('video')).find(isVisible);
-          if (video) revealWhenReady(video, false);
+          if (video && (launchActivated || (!video.paused && video.readyState >= 2))) {
+            revealWhenReady(video, false);
+          }
         };
         const isolateLaunchSurface = (candidate) => {
           // Keep the source document alive for cookies/referrer, but show only
