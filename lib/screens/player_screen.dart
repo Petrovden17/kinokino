@@ -17,7 +17,7 @@ class PlayerScreen extends StatefulWidget {
   final Future<ArchiveVideo?> Function(Map<String, dynamic>)? onResolveEpisode;
   final Future<ArchiveVideo?> Function(String language)? onResolveAudio;
   final Future<ArchiveVideo?> Function()? onResolveInitialSource;
-  final Future<String?> Function()? onResolveSiteStream;
+  final Future<Object?> Function()? onResolveSiteStream;
   final bool tvMode;
 
   @override
@@ -37,6 +37,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late String _activeTitle;
   late List<ArchiveVideoVariant> _activeVariants;
   String _activeAudioLanguage = 'auto';
+  Map<String, String> _activeHttpHeaders = <String, String>{};
   bool _changingAudio = false;
   double? _scrubMs;
   bool _settingsVisible = false;
@@ -79,8 +80,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
           final siteStream = await widget.onResolveSiteStream!()
               .timeout(const Duration(seconds: 45));
           if (!mounted) return;
-          if (siteStream != null && siteStream.trim().isNotEmpty) {
+          if (siteStream is String && siteStream.trim().isNotEmpty) {
             _activeUrl = siteStream.trim();
+          } else if (siteStream is Map) {
+            final rawUrl = siteStream['url']?.toString().trim() ?? '';
+            final rawHeaders = siteStream['headers'];
+            if (rawUrl.isNotEmpty) {
+              _activeUrl = rawUrl;
+              if (rawHeaders is Map) {
+                _activeHttpHeaders = rawHeaders.map(
+                  (key, value) => MapEntry(key.toString(), value.toString()),
+                );
+              }
+            }
           }
         } catch (e) {
           debugPrint('[KinoKino] site source resolution failed; trying fallback: $e');
@@ -107,7 +119,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         throw StateError('Поток видео не получен');
       }
       final uri = LegalSourceService().validateAuthorizedStream(_activeUrl);
-      next = VideoPlayerController.networkUrl(uri);
+      next = VideoPlayerController.networkUrl(
+        uri,
+        httpHeaders: _activeHttpHeaders,
+      );
       _controller = next;
       next.addListener(_onChanged);
       await next.initialize();
@@ -170,6 +185,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     setState(() {
       _activeUrl = variant.url.toString();
+      _activeHttpHeaders = <String, String>{};
       _busy = true;
       _error = null;
     });
@@ -195,6 +211,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted) return;
       setState(() {
         _activeVariants = source.variants;
+        _activeHttpHeaders = <String, String>{};
         _activeUrl = _preferredVariant(source.variants, widget.preferredVideoQuality)?.url.toString() ?? source.url.toString();
         _activeAudioLanguage = language;
         _busy = true;
