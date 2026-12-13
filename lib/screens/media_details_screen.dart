@@ -641,9 +641,22 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       final kinopoiskId = _resolvedKinopoiskId ?? (rawKinopoiskId is num
           ? rawKinopoiskId.toInt()
           : int.tryParse('$rawKinopoiskId'));
-      // Open the native KinoKino player immediately. The site resolver runs
-      // as a transparent route above it, so the player UI remains visible
-      // while Kinopoisk ID lookup and the KinoKino.win page are loading.
+      // On Android phones, use the provider's embedded video element as
+      // the playback engine. Do not extract its stream into a second player:
+      // that breaks iframe sessions, cookies, signed URLs and DRM playback.
+      if (!widget.tvMode && kinopoiskId != null && kinopoiskId > 0) {
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => ZagonkaScreen(
+            title: playerTitle,
+            kinopoiskId: kinopoiskId,
+            isSeries: _type == 'tv',
+          ),
+        ));
+        return;
+      }
+
+      // Keep the existing native player flow for TV and for titles without
+      // a resolved Kinopoisk ID.
       await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
         tvMode: widget.tvMode,
         streamUrl: '',
