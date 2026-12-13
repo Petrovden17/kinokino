@@ -70,13 +70,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         debugPrint('[KinoKino] waiting for Kinopoisk redirect/page load');
       }
     });
-    // Do not leave a transparent WebView route stacked above the native
-    // player after PlayerScreen's own 45-second source-resolution timeout.
-    _resolverDeadlineTimer = Timer(const Duration(seconds: 60), () {
-      if (!mounted || _nativeStreamCaptured || _sitePlayerVisible) return;
-      debugPrint('[KinoKino] resolver deadline reached; returning control to native source fallback');
-      Navigator.of(context).maybePop(false);
-    });
+    // The provider page is now the playback surface itself. Do not time it
+    // out and replace it with a different native source while its player loads.
     AdFilterEngine.instance.initialize().then((_) {
       debugPrint('[KinoKino] network filter engine ready: ${AdFilterEngine.instance.ruleCount} rules');
     }).catchError((Object error) {
@@ -388,7 +383,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   ) {
     if (defaultTargetPlatform != TargetPlatform.android) return null;
 
-    _maybeCaptureDirectMediaRequest(request);
     final rawUrl = request.url.toString();
     final sourceUrl = _sourceUrlByController[controller] ?? _pageUrl.toString();
     if (request.isForMainFrame == true) {
@@ -902,30 +896,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
 
   Future<void> _handleStreamBridgeCall(List<dynamic> args) async {
-    if (args.isEmpty || args.first is! Map || _nativeStreamCaptured || !mounted) return;
-    final data = Map<String, dynamic>.from(args.first as Map);
-    final rawUrl = data['url']?.toString().trim() ?? '';
-    final kind = data['kind']?.toString() ?? '';
-    final uri = Uri.tryParse(rawUrl);
-    // Only hand a real HTTPS media manifest/file to the native player.
-    // A provider iframe URL is a web page, not a playable media stream.
-    final isDirectMedia = uri != null &&
-        uri.scheme == 'https' &&
-        uri.host.isNotEmpty &&
-        kind == 'media';
-    if (!isDirectMedia) {
-      debugPrint('[StreamBridge] ignored non-media resource ($kind): $rawUrl');
-      return;
+    // Deliberately keep media inside the provider WebView. Extracting a
+    // manifest loses iframe session state, cookies, DRM and signed headers.
+    if (args.isNotEmpty) {
+      debugPrint('[KinoKino] provider media stays in embedded WebView');
     }
-    _nativeStreamCaptured = true;
-    _connectionWatchdog?.cancel();
-    debugPrint('[StreamBridge] handing direct media to KinoKino PlayerScreen: $rawUrl');
-    _playerCheckToken++;
-    await _leaveFullscreen();
-    if (mounted) Navigator.of(context).pop<Map<String, dynamic>>({
-      'url': rawUrl,
-      'headers': <String, String>{},
-    });
   }
 
   Future<void> _probePlayerWindow(InAppWebViewController controller) async {
@@ -1231,7 +1206,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         }
       },
       child: Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: Colors.black,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -1249,7 +1224,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 // embedded controls are never part of the visible app UI.
                 opacity: _sitePlayerVisible ? 1 : 0,
                 child: InAppWebView(
-                initialUrlRequest: URLRequest(url: _kinopoiskUrl),
+                // Open the known KinoKino title route directly. Avoid the
+                // fragile Kinopoisk -> intermediate-domain redirect chain.
+                initialUrlRequest: URLRequest(url: _pageUrl),
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
                 onWebViewCreated: (controller) {
@@ -1378,8 +1355,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onCreateWindow: (_, action) async {
                   final target = action.request.url?.toString();
                   final uri = Uri.tryParse(target ?? '');
-                  final trustedPlayerPopup = action.hasGesture == true &&
-                      _sitePlayerVisible &&
+                  final trustedPlayerPopup = _sitePlayerVisible &&
                       action.isForMainFrame &&
                       uri != null &&
                       uri.scheme == 'https' &&
@@ -1575,8 +1551,34 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             ),
           if (widget.tvMode && _pageLoaded && _error == null && _tvPointerVisible) _buildTvPointer(),
           if (_tvPlayerReady && _pageLoaded && _error == null && _tvControlsVisible) _buildTvPlayerControls(),
-          // The phone's native PlayerScreen already displays 'Поиск источников…'.
-          // Keep this separate loading overlay only for the standalone TV flow.
+          // Phone playback is rendered by the provider's own video surface.
+          // Keep the app black while the title/player is being prepared.
+          if (!widget.tvMode && !_sitePlayerVisible)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2.5,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      _pageLoaded ? 'Ищем видеоплеер…' : 'Подключаем источник…',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          // Keep the standalone TV loading overlay separate.
           if (widget.tvMode && !_nativeStreamCaptured)
             Center(
               child: Padding(
