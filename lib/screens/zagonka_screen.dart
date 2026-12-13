@@ -721,7 +721,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         detect();
         setInterval(detect, 700);
       })();
-    """.replaceAll("__KINO_TV_AUTO_LAUNCH__", "true");
+    """.replaceAll("__KINO_TV_AUTO_LAUNCH__", widget.tvMode ? "true" : "false");
     try {
       await controller.evaluateJavascript(source: script);
       if (widget.tvMode) {
@@ -1218,8 +1218,12 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         final current = _bootstrapController;
                         if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
                       } else if (mounted && state == 'launch') {
+                        // On phones show only the site's isolated real launch
+                        // control. The WebView must receive the user's trusted
+                        // tap; the full catalogue page remains hidden.
                         setState(() {
                           _playerLoading = false;
+                          _sitePlayerVisible = true;
                         });
                       } else if (mounted && state == 'player') {
                         // The site can report a player container before the
