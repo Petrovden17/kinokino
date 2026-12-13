@@ -265,6 +265,31 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     });
   }
 
+
+  Future<void> _finishBootstrapLoad(
+    InAppWebViewController controller,
+    WebUri? url, {
+    required String reason,
+  }) async {
+    if (!mounted || _pageLoaded || _isKinopoiskUrl(url)) return;
+    _resolverDeadlineTimer?.cancel();
+    _pageLoaded = true;
+    debugPrint('[KinoKino bootstrap] document ready via $reason: ${url ?? _pageUrl}');
+    if (mounted) {
+      setState(() {
+        _playerLoading = false;
+        _tvPlayerReady = false;
+        _tvControlsVisible = true;
+      });
+    }
+    await _installAdHiding(controller);
+    await _installStreamBridge(controller);
+    if (!mounted) return;
+    await _activateSitePlayer(controller);
+    if (mounted) setState(() {});
+    _schedulePlayerCheck(controller, const Duration(seconds: 5));
+  }
+
   bool _isAdvertisingUrl(String? rawUrl) {
     if (rawUrl == null || rawUrl.isEmpty) return false;
     final uri = Uri.tryParse(rawUrl);
@@ -1310,11 +1335,30 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStart: (controller, url) {
                   if (url != null) {
                     _sourceUrlByController[controller] = url.toString();
+                    _resolverDeadlineTimer?.cancel();
                     if (_isKinopoiskUrl(url)) {
                       _scheduleKinopoiskRedirectFallback();
                     } else {
                       _kinopoiskRedirectTimer?.cancel();
+                      // Some WebView/provider combinations never deliver
+                      // onLoadStop for pages with a hanging third-party request.
+                      // Do not leave the user on "Подключаем источник…" forever.
+                      _resolverDeadlineTimer = Timer(const Duration(seconds: 20), () {
+                        if (!mounted || _pageLoaded) return;
+                        _finishBootstrapLoad(controller, url, reason: '20s load watchdog');
+                      });
                     }
+                  }
+                },
+                onProgressChanged: (controller, progress) {
+                  if (progress >= 85 && !_pageLoaded) {
+                    _finishBootstrapLoad(
+                      controller,
+                      _sourceUrlByController[controller] == null
+                          ? _pageUrl
+                          : WebUri(_sourceUrlByController[controller]!),
+                      reason: 'progress $progress%',
+                    );
                   }
                 },
                 // Ignore premature fullscreen requests from the page shell.
@@ -1326,29 +1370,12 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStop: (controller, url) async {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino bootstrap] loaded: $url');
-                  // Do not replace the Kinopoisk URL with a guessed
-                  // kinokino.win URL. The site's real redirect changes the
-                  // address to fixtyflux.cfd while preserving /series|film/ID
-                  // and its query parameters. Let WebView follow that chain.
                   if (_isKinopoiskUrl(url)) {
                     debugPrint("[KinoKino bootstrap] waiting for the site redirect from Kinopoisk");
                     _scheduleKinopoiskRedirectFallback();
                     return;
                   }
-                  await _installAdHiding(controller);
-                  await _installStreamBridge(controller);
-                  if (!_pageLoaded) {
-                    _pageLoaded = true;
-                    _scheduleTvControlsHide();
-                    if (mounted) setState(() {
-                      _playerLoading = false;
-                      _tvPlayerReady = false;
-                      _tvControlsVisible = true;
-                    });
-                    await _activateSitePlayer(controller);
-                    if (mounted) setState(() {});
-                    _schedulePlayerCheck(controller, const Duration(seconds: 12));
-                  }
+                  await _finishBootstrapLoad(controller, url, reason: 'onLoadStop');
                 },
                 // Attach the original popup WebView in this screen. It
                 // retains opener/session/referrer state and the site's user gesture.
