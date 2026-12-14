@@ -65,7 +65,7 @@ Future<void> _initializeAndroidBackgroundTasks() async {
       _backgroundUpdateTaskName,
       frequency: const Duration(minutes: 15),
       constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingWorkPolicy.update,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
     );
   } catch (_) {
     // Background update scheduling and notification permission must not block app UI.
