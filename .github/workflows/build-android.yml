@@ -43,6 +43,25 @@ jobs:
       - name: Generate Android runner with a new non-conflicting application ID
         run: |
           flutter create --platforms=android --org com.osirisvectory --project-name=kinokino .
+          # Flutter's generated pluginManagement must include Maven Central explicitly.
+          # Gradle plugin marker POMs are on the Plugin Portal, while Kotlin artifacts
+          # (stdlib, Gradle plugin and BOM) are published to Maven Central.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle.kts")
+          source = settings.read_text(encoding="utf-8")
+          match = re.search(r"(?s)pluginManagement\\s*\\{.*?repositories\\s*\\{(.*?)\\}\\s*\\}", source)
+          if not match:
+              raise SystemExit("Could not locate pluginManagement.repositories in generated settings.gradle.kts")
+          repositories = match.group(1)
+          if "mavenCentral()" not in repositories:
+              repositories = repositories.rstrip() + "\\n        mavenCentral()\\n    "
+              source = source[:match.start(1)] + repositories + source[match.end(1):]
+          settings.write_text(source, encoding="utf-8")
+          print("Ensured Maven Central is available for Gradle plugin dependencies")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           import re
