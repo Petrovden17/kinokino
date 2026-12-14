@@ -609,8 +609,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             left: false,
             right: false,
             child: _busy
-              ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  CircularProgressIndicator(), SizedBox(height: 14),
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const CircularProgressIndicator(), const SizedBox(height: 14),
                   Text(_searchingSources ? 'Поиск источников…' : 'Загружаем видео…'),
                 ]))
               : _error != null
