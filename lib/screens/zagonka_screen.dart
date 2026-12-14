@@ -1254,7 +1254,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 child: InAppWebView(
                 // Open the known KinoKino title route directly. Avoid the
                 // fragile Kinopoisk -> intermediate-domain redirect chain.
-                initialUrlRequest: URLRequest(url: _pageUrl),
+                initialUrlRequest: URLRequest(url: _kinopoiskUrl),
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
                 onWebViewCreated: (controller) {
