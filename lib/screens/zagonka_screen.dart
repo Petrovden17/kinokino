@@ -1279,7 +1279,43 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             Positioned.fill(
               child: InAppWebView(
                 key: ValueKey('kino-inline-player-$_playerWindowId'),
-                onWebViewCreated: (controller) => _playerWindowController = controller,
+                onWebViewCreated: (controller) {
+                  _playerWindowController = controller;
+                  controller.addJavaScriptHandler(
+                    handlerName: 'playerState',
+                    callback: (args) {
+                      final state = args.isNotEmpty && args.first is Map
+                          ? (args.first as Map)['state']?.toString()
+                          : null;
+                      if (state == 'ready' || state == 'playing') {
+                        unawaited(PlayerEngineService().record(
+                          providerId: _activeProviderId,
+                          stage: state == 'playing' ? 'playback_started' : 'embedded_player_ready',
+                          success: true,
+                          elapsedMs: _sourceStopwatch.elapsedMilliseconds,
+                        ));
+                      } else if (state == 'error') {
+                        unawaited(PlayerEngineService().record(
+                          providerId: _activeProviderId,
+                          stage: 'playback_error',
+                          success: false,
+                          elapsedMs: _sourceStopwatch.elapsedMilliseconds,
+                          failureCode: 'popup_html5_media_error',
+                          message: 'Видеоплеер в отдельном окне сообщил об ошибке.',
+                        ));
+                        unawaited(_tryNextPlayerSource('popup HTML5 video playback error'));
+                      }
+                      return {'accepted': true};
+                    },
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'streamBridge',
+                    callback: (args) {
+                      _handleStreamBridgeCall(args);
+                      return {'accepted': true};
+                    },
+                  );
+                },
                 windowId: _playerWindowId,
                 initialSettings: _webSettings,
                 initialUserScripts: _popupGuardScripts,
@@ -1319,6 +1355,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   ));
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
+                  await _activateSitePlayer(controller);
                   _probePlayerWindow(controller);
                 },
                 onReceivedError: (_, request, error) {
