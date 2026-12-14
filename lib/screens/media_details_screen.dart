@@ -9,6 +9,7 @@ import '../services/trakt_service.dart';
 import '../services/kinopoisk_service.dart';
 import '../services/watchmode_service.dart';
 import '../services/internet_archive_service.dart';
+import '../services/player_engine_service.dart';
 import '../services/wikimedia_commons_service.dart';
 import '../services/local_database.dart';
 import '../widgets/poster_card.dart';
@@ -988,51 +989,62 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
     var dialogClosed = false;
     try {
       final archive = InternetArchiveService();
-      var source = await archive.findLicensedVideo(
-        sourceTitle,
-        expectedRuntimeMinutes: expectedRuntime,
-        expectedYear: expectedYear,
-        displayTitle: _displayTitle,
-        preferredLanguage: _preferredArchiveLanguage,
-        seriesTitle: _type == 'tv' ? _displayTitle : null,
-        seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
-        episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
-        cancelToken: cancelToken,
+      final commons = WikimediaCommonsService();
+      final resolvedSources = await PlayerEngineService().discoverLicensedSources(
+        providers: {
+          'internet_archive': () async {
+            if (cancelToken.isCancelled) return null;
+            var found = await archive.findLicensedVideo(
+              sourceTitle,
+              expectedRuntimeMinutes: expectedRuntime,
+              expectedYear: expectedYear,
+              displayTitle: _displayTitle,
+              preferredLanguage: _preferredArchiveLanguage,
+              seriesTitle: _type == 'tv' ? _displayTitle : null,
+              seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
+              episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
+              cancelToken: cancelToken,
+            );
+            // Retry with the localized display title when the original title
+            // is not how an openly licensed archive record is catalogued.
+            if (found == null && !cancelToken.isCancelled &&
+                sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
+              found = await archive.findLicensedVideo(
+                _displayTitle,
+                expectedRuntimeMinutes: expectedRuntime,
+                expectedYear: expectedYear,
+                displayTitle: _displayTitle,
+                preferredLanguage: widget.preferredAudioLanguage,
+                seriesTitle: _type == 'tv' ? _displayTitle : null,
+                seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
+                episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
+                cancelToken: cancelToken,
+              );
+            }
+            return found;
+          },
+          'wikimedia_commons': () async {
+            if (cancelToken.isCancelled) return null;
+            var found = await commons.findLicensedVideo(
+              sourceTitle,
+              expectedYear: expectedYear,
+              expectedRuntimeMinutes: expectedRuntime,
+              displayTitle: _displayTitle,
+            );
+            if (found == null && !cancelToken.isCancelled &&
+                sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
+              found = await commons.findLicensedVideo(
+                _displayTitle,
+                expectedYear: expectedYear,
+                expectedRuntimeMinutes: expectedRuntime,
+                displayTitle: _displayTitle,
+              );
+            }
+            return found;
+          },
+        },
       );
-      // Try the localized display title too: public archives often catalogue
-      // dubbed releases under their translated title rather than the original.
-      if (source == null && sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
-        source = await archive.findLicensedVideo(
-          _displayTitle,
-          expectedRuntimeMinutes: expectedRuntime,
-          expectedYear: expectedYear,
-          displayTitle: _displayTitle,
-          preferredLanguage: widget.preferredAudioLanguage,
-          seriesTitle: _type == 'tv' ? _displayTitle : null,
-          seasonNumber: selectedEpisode == null ? null : (selectedEpisode['season_number'] as num?)?.toInt(),
-          episodeNumber: selectedEpisode == null ? null : (selectedEpisode['episode_number'] as num?)?.toInt(),
-          cancelToken: cancelToken,
-        );
-      }
-      // Second direct-play source: Wikimedia Commons, restricted to explicit
-      // public-domain/Creative-Commons files and checked against title/year/runtime.
-      if (source == null) {
-        final commons = WikimediaCommonsService();
-        source = await commons.findLicensedVideo(
-          sourceTitle,
-          expectedYear: expectedYear,
-          expectedRuntimeMinutes: expectedRuntime,
-          displayTitle: _displayTitle,
-        );
-        if (source == null && sourceTitle.toLowerCase() != _displayTitle.toLowerCase()) {
-          source = await commons.findLicensedVideo(
-            _displayTitle,
-            expectedYear: expectedYear,
-            expectedRuntimeMinutes: expectedRuntime,
-            displayTitle: _displayTitle,
-          );
-        }
-      }
+      final source = resolvedSources.isEmpty ? null : resolvedSources.first;
       if (!mounted || cancelToken.isCancelled) return;
       Navigator.of(context, rootNavigator: true).pop();
       dialogClosed = true;
@@ -1068,6 +1080,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
         streamUrl: playableSource.url.toString(),
         title: selectedEpisode == null ? _displayTitle : '$_displayTitle · S${(selectedEpisode['season_number'] as num?)?.toInt() ?? 1}E${(selectedEpisode['episode_number'] as num?)?.toInt() ?? 1} — ${selectedEpisode['name'] ?? ''}',
         variants: playableSource.variants,
+        fallbackSources: resolvedSources.skip(1).toList(growable: false),
         preferredVideoQuality: widget.preferredVideoQuality,
         onChooseEpisode: _type == 'tv' ? _chooseEpisode : null,
         onResolveEpisode: _type == 'tv' ? _resolveEpisodeSource : null,
