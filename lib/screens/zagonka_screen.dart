@@ -1144,7 +1144,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           providerId: _activeProviderId,
                           stage: 'embedded_player_ready',
                           success: true,
-                          elapsedMs: 0,
+                          elapsedMs: _sourceStopwatch.elapsedMilliseconds,
                         ));
                       } else if (mounted && state == 'playing') {
                         unawaited(PlayerEngineService().record(
@@ -1158,7 +1158,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           providerId: _activeProviderId,
                           stage: 'playback_error',
                           success: false,
-                          elapsedMs: 0,
+                          elapsedMs: _sourceStopwatch.elapsedMilliseconds,
                           failureCode: 'html5_media_error',
                           message: 'HTML5-видеоплеер сообщил об ошибке.',
                         ));
