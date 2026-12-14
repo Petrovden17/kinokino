@@ -49,6 +49,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Timer? _connectionTimer;
   bool _sourceSwitchInProgress = false;
   bool _nativeFallbackAttempted = false;
+  bool _handingOffToNativePlayer = false;
   Stopwatch _sourceStopwatch = Stopwatch();
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
@@ -247,6 +248,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       elapsedMs: 0,
     );
     final first = sources.first;
+    _handingOffToNativePlayer = true;
     await Navigator.of(context).pushReplacement(MaterialPageRoute(
       builder: (_) => PlayerScreen(
         streamUrl: first.url.toString(),
@@ -614,7 +616,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _isFullscreen = false;
     await SystemChrome.setSystemUIChangeCallback(null);
     _playerControlsTimer?.cancel();
-    await SystemChrome.setPreferredOrientations(const []);
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
@@ -1066,11 +1071,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _playerControlsTimer?.cancel();
     _connectionTimer?.cancel();
     SystemChrome.setSystemUIChangeCallback(null);
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    if (!_handingOffToNativePlayer) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     super.dispose();
   }
 
