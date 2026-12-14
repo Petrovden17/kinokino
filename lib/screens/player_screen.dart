@@ -40,7 +40,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   double? _scrubMs;
   int _initializeGeneration = 0;
   bool _resumeAfterLifecycle = false;
-  late final List<ArchiveVideo> _fallbackQueue;
+  late List<ArchiveVideo> _fallbackQueue;
   int _fallbackIndex = 0;
   bool _switchingFallback = false;
   String _activeProviderId = 'primary';
@@ -77,6 +77,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   }
 
   Future<void> _initialize({bool autoplay = true, Duration resumeAt = Duration.zero}) async {
+    final playbackTimer = Stopwatch()..start();
     final generation = ++_initializeGeneration;
     final previous = _controller;
     _controller = null;
@@ -106,11 +107,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         await next.seekTo(resumeAt);
       }
       if (!mounted || generation != _initializeGeneration) return;
+      playbackTimer.stop();
       await PlayerEngineService().record(
         providerId: _activeProviderId,
         stage: 'playback_initialize',
         success: true,
-        elapsedMs: 0,
+        elapsedMs: playbackTimer.elapsedMilliseconds,
       );
       setState(() { _busy = false; _error = null; });
       if (autoplay) {
@@ -121,18 +123,19 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       next?.removeListener(_onChanged);
       try { await next?.dispose(); } catch (_) {}
       if (identical(_controller, next)) _controller = null;
+      playbackTimer.stop();
       if (mounted && generation == _initializeGeneration) {
         await PlayerEngineService().record(
           providerId: _activeProviderId,
           stage: 'playback_initialize',
           success: false,
-          elapsedMs: 0,
+          elapsedMs: playbackTimer.elapsedMilliseconds,
           failureCode: e is TimeoutException ? 'timeout' : e is FormatException ? 'invalid_source' : 'initialize_failed',
           message: _friendlyError(e),
         );
         if (_fallbackIndex < _fallbackQueue.length) {
           final candidate = _fallbackQueue[_fallbackIndex++];
-          _activeProviderId = candidate.creator.toLowerCase().contains('wikimedia')
+          _activeProviderId = candidate.identifier.startsWith('commons:')
               ? 'wikimedia_commons'
               : 'internet_archive';
           _activeVariants = candidate.variants;
@@ -266,6 +269,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _controller = null;
       await previous?.dispose();
       if (!mounted) return;
+      _fallbackQueue.clear();
+      _fallbackIndex = 0;
+      _activeProviderId = source.identifier.startsWith('commons:') ? 'wikimedia_commons' : 'internet_archive';
       setState(() {
         _activeVariants = source.variants;
         _activeUrl = _preferredVariant(source.variants, widget.preferredVideoQuality)?.url.toString() ?? source.url.toString();
@@ -302,6 +308,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     final season = (episode['season_number'] as num?)?.toInt() ?? 1;
     final number = (episode['episode_number'] as num?)?.toInt() ?? 1;
     final episodeName = (episode['name'] ?? 'Серия $number').toString();
+    _fallbackQueue.clear();
+    _fallbackIndex = 0;
+    _activeProviderId = source.identifier.startsWith('commons:') ? 'wikimedia_commons' : 'internet_archive';
     setState(() {
       _activeVariants = source.variants;
       _activeUrl = _preferredVariant(source.variants, widget.preferredVideoQuality)?.url.toString() ?? source.url.toString();
