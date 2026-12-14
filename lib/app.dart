@@ -36,7 +36,6 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   bool _betaCheckAttempted = false;
   String? _profileEnsuredForUser;
   String? _localProfileEnsuredForUser;
-  String? _localProfileReadyForUser;
   Timer? _updateTimer;
   bool _updateCheckRunning = false;
 
@@ -340,11 +339,9 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
                     // Profile creation can finish later; the profile page has a guest fallback.
                   },
                 ).then((_) {
-                  _localProfileReadyForUser = user.id;
                   if (mounted) setState(() {});
                 }).catchError((_) {
                   // A profile-storage failure must not leave the whole app blank.
-                  _localProfileReadyForUser = user.id;
                   if (mounted) setState(() {});
                 });
               }
