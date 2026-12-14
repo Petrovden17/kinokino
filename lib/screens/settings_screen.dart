@@ -9,6 +9,7 @@ import '../services/app_update_service.dart';
 import '../services/beta_release_service.dart';
 import '../services/auth_service.dart';
 import '../services/tmdb_service.dart';
+import '../services/player_engine_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.service});
@@ -136,6 +137,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       lines.add('TMDB: доступен (${items.length} карточек получено)');
     } catch (e) {
       lines.add('TMDB: ошибка — $e');
+    }
+    try {
+      final events = await PlayerEngineService().recentEvents();
+      final successful = events.where((event) => event.success).length;
+      final failed = events.length - successful;
+      lines.add('Плеер: записей диагностики — ${events.length}; успешно — $successful; ошибок — $failed');
+      for (final event in events.take(8)) {
+        final status = event.success ? 'OK' : 'ОШИБКА';
+        final reason = event.failureCode == null ? '' : ' · ${event.failureCode}';
+        lines.add('${event.providerId} / ${event.stage}: $status · ${event.elapsedMs} мс$reason');
+      }
+      if (events.isEmpty) lines.add('Плеер: пока нет записей. Запусти воспроизведение для проверки.');
+    } catch (e) {
+      lines.add('Плеер: не удалось прочитать журнал диагностики — $e');
     }
     if (!mounted) return;
     setState(() {
@@ -631,7 +646,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text('Диагностика', style: TextStyle(fontWeight: FontWeight.bold)),
           ]),
           const SizedBox(height: 6),
-          const Text('Проверить подключение к Supabase и каталогу TMDB.'),
+          const Text('Проверить Supabase, каталог TMDB и последние попытки поиска и запуска видеоплеера.'),
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _diagnosticsRunning ? null : _runDiagnostics,
