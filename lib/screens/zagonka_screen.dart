@@ -986,7 +986,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     final rawUrl = data['url']?.toString() ?? '';
     final kind = data['kind']?.toString() ?? '';
     final uri = Uri.tryParse(rawUrl);
-    debugPrint('[StreamBridge] detected $kind on \${uri?.host ?? 'unknown host'}; full URL withheld.');
+    debugPrint('[StreamBridge] detected ' + kind + ' on ' + (uri?.host ?? 'unknown host') + '; full URL withheld.');
     if (kind != 'media' || uri == null || uri.scheme != 'https' ||
         uri.host.isEmpty || uri.userInfo.isNotEmpty ||
         !RegExp(r'\.(m3u8|mp4)$', caseSensitive: false).hasMatch(uri.path) ||
