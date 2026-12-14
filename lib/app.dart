@@ -27,6 +27,9 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   final SettingsService _settings = SettingsService();
   final AppUpdateService _updates = AppUpdateService();
   final BetaReleaseService _betaReleases = BetaReleaseService();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+  DateTime? _lastBackPress;
   bool _ready = false;
   bool _updatePromptShown = false;
   bool _betaPromptShown = false;
@@ -48,6 +51,39 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
       ]);
     }
     _initializeServices();
+  }
+
+  Future<bool> _handleBackButton() async {
+    if (widget.tvMode || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
+    // Let normal page navigation (movie details, settings, player, etc.) work.
+    if (_navigatorKey.currentState?.canPop() ?? false) {
+      _lastBackPress = null;
+      return false;
+    }
+
+    final now = DateTime.now();
+    final previous = _lastBackPress;
+    if (previous != null && now.difference(previous) <= const Duration(seconds: 2)) {
+      _lastBackPress = null;
+      await SystemNavigator.pop();
+      return true;
+    }
+
+    _lastBackPress = now;
+    _scaffoldMessengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Нажмите ещё раз для выхода'),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
+        ),
+      );
+    return true;
   }
 
   @override
@@ -248,6 +284,8 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
       final settings = _settings.settings;
       timeDilation = settings.animationsEnabled ? 1 / settings.animationSpeed : 1.0;
       return MaterialApp(
+    navigatorKey: _navigatorKey,
+    scaffoldMessengerKey: _scaffoldMessengerKey,
     title: 'KinoKino',
     debugShowCheckedModeBanner: false,
     locale: Locale(settings.language),
@@ -260,7 +298,10 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
         enabled: settings.animationsEnabled,
         child: MediaQuery(
           data: media.copyWith(disableAnimations: !settings.animationsEnabled || media.disableAnimations),
-          child: child ?? const SizedBox.shrink(),
+          child: BackButtonListener(
+            onBackButtonPressed: _handleBackButton,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       );
     },
