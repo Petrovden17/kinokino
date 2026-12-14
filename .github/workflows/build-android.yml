@@ -68,7 +68,7 @@ jobs:
               raise SystemExit("Unclosed pluginManagement.repositories block")
           repositories = source[open_brace + 1:close_brace]
           if "mavenCentral()" not in repositories:
-              source = source[:close_brace] + "        mavenCentral()\\n    " + source[close_brace:]
+              source = source[:close_brace] + "        mavenCentral()\n    " + source[close_brace:]
           settings.write_text(source, encoding="utf-8")
           print("Maven Central enabled for Gradle plugin dependencies")
           PY
