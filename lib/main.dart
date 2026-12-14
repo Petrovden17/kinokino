@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/material.dart';
@@ -26,9 +27,8 @@ void _backgroundCallbackDispatcher() {
   });
 }
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+Future<void> _initializeAndroidBackgroundTasks() async {
+  try {
     final notifications = FlutterLocalNotificationsPlugin();
     await notifications.initialize(
       const InitializationSettings(
@@ -65,9 +65,15 @@ Future<void> main() async {
       _backgroundUpdateTaskName,
       frequency: const Duration(minutes: 15),
       constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      existingWorkPolicy: ExistingWorkPolicy.update,
     );
+  } catch (_) {
+    // Background update scheduling and notification permission must not block app UI.
   }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(
     url: 'https://rsubtcrfnpqijpwjcbyc.supabase.co',
     publishableKey: 'sb_publishable_A9NQcq9Umjv5yjcYyIWEZQ_5CKetTKu',
@@ -82,4 +88,7 @@ Future<void> main() async {
     databaseFactory = databaseFactoryFfi;
   }
   runApp(const KinoKinoApp());
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    unawaited(_initializeAndroidBackgroundTasks());
+  }
 }
