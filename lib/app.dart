@@ -30,7 +30,6 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   DateTime? _lastBackPress;
-  bool _ready = false;
   bool _updatePromptShown = false;
   bool _betaPromptShown = false;
   bool _betaCheckAttempted = false;
@@ -107,7 +106,6 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
       // Default settings are already available synchronously.
     }
     if (!mounted) return;
-    setState(() => _ready = true);
     _scheduleUpdateChecks();
   }
 
