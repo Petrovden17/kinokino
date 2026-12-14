@@ -5,10 +5,11 @@ import 'dart:async';
 import 'package:window_manager/window_manager.dart';
 import 'package:video_player/video_player.dart';
 import '../services/legal_source_service.dart';
+import '../services/player_engine_service.dart';
 import '../services/internet_archive_service.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio});
+  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.fallbackSources = const []});
   final String streamUrl;
   final String title;
   final List<ArchiveVideoVariant> variants;
@@ -16,6 +17,7 @@ class PlayerScreen extends StatefulWidget {
   final Future<Map<String, dynamic>?> Function()? onChooseEpisode;
   final Future<ArchiveVideo?> Function(Map<String, dynamic>)? onResolveEpisode;
   final Future<ArchiveVideo?> Function(String language)? onResolveAudio;
+  final List<ArchiveVideo> fallbackSources;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -38,6 +40,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   double? _scrubMs;
   int _initializeGeneration = 0;
   bool _resumeAfterLifecycle = false;
+  late final List<ArchiveVideo> _fallbackQueue;
+  int _fallbackIndex = 0;
+  bool _switchingFallback = false;
+  String _activeProviderId = 'primary';
 
   ArchiveVideoVariant? _preferredVariant(List<ArchiveVideoVariant> variants, String preference) {
     if (variants.isEmpty || preference == 'auto') return null;
@@ -56,6 +62,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _activeVariants = widget.variants;
+    _fallbackQueue = widget.fallbackSources
+        .where((source) => source.url.toString() != widget.streamUrl)
+        .toList(growable: false);
     _activeUrl = _preferredVariant(_activeVariants, widget.preferredVideoQuality)?.url.toString() ?? widget.streamUrl;
     _activeTitle = widget.title;
     // On Android, open the player in immersive mode so system bars stay hidden.
@@ -67,7 +76,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _scheduleControlsHide();
   }
 
-  Future<void> _initialize({bool autoplay = true}) async {
+  Future<void> _initialize({bool autoplay = true, Duration resumeAt = Duration.zero}) async {
     final generation = ++_initializeGeneration;
     final previous = _controller;
     _controller = null;
@@ -93,7 +102,16 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       }
       await next.setLooping(false);
       if (!mounted || generation != _initializeGeneration) return;
-
+      if (resumeAt > Duration.zero && next.value.duration > resumeAt) {
+        await next.seekTo(resumeAt);
+      }
+      if (!mounted || generation != _initializeGeneration) return;
+      await PlayerEngineService().record(
+        providerId: _activeProviderId,
+        stage: 'playback_initialize',
+        success: true,
+        elapsedMs: 0,
+      );
       setState(() { _busy = false; _error = null; });
       if (autoplay) {
         await next.play();
@@ -104,16 +122,62 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       try { await next?.dispose(); } catch (_) {}
       if (identical(_controller, next)) _controller = null;
       if (mounted && generation == _initializeGeneration) {
+        await PlayerEngineService().record(
+          providerId: _activeProviderId,
+          stage: 'playback_initialize',
+          success: false,
+          elapsedMs: 0,
+          failureCode: e is TimeoutException ? 'timeout' : e is FormatException ? 'invalid_source' : 'initialize_failed',
+          message: _friendlyError(e),
+        );
+        if (_fallbackIndex < _fallbackQueue.length) {
+          final candidate = _fallbackQueue[_fallbackIndex++];
+          _activeProviderId = candidate.creator.toLowerCase().contains('wikimedia')
+              ? 'wikimedia_commons'
+              : 'internet_archive';
+          _activeVariants = candidate.variants;
+          _activeUrl = candidate.url.toString();
+          if (mounted) setState(() { _busy = true; _error = null; });
+          await _initialize(autoplay: autoplay, resumeAt: resumeAt);
+          return;
+        }
         setState(() { _error = _friendlyError(e); _busy = false; });
       }
     }
+  }
+
+  Future<void> _advanceFallback() async {
+    if (_switchingFallback || _fallbackIndex >= _fallbackQueue.length) return;
+    _switchingFallback = true;
+    final previous = _controller;
+    final wasPlaying = previous?.value.isPlaying ?? true;
+    final resumeAt = previous?.value.position ?? Duration.zero;
+    await PlayerEngineService().record(
+      providerId: _activeProviderId,
+      stage: 'playback_runtime',
+      success: false,
+      elapsedMs: 0,
+      failureCode: 'playback_error',
+      message: 'Видеопоток завершился ошибкой во время воспроизведения.',
+    );
+    final candidate = _fallbackQueue[_fallbackIndex++];
+    _activeProviderId = candidate.creator.toLowerCase().contains('wikimedia')
+        ? 'wikimedia_commons'
+        : 'internet_archive';
+    _activeVariants = candidate.variants;
+    _activeUrl = candidate.url.toString();
+    if (mounted) setState(() { _busy = true; _error = null; });
+    await _initialize(autoplay: wasPlaying, resumeAt: resumeAt);
+    _switchingFallback = false;
   }
 
   void _onChanged() {
     if (!mounted) return;
     final value = _controller?.value;
     if (value?.hasError == true) {
-      if (_error == null || _busy) {
+      if (_fallbackIndex < _fallbackQueue.length) {
+        unawaited(_advanceFallback());
+      } else if (_error == null || _busy) {
         setState(() {
           _error = 'Не удалось воспроизвести видео. Проверьте соединение или выберите другой источник.';
           _busy = false;
@@ -475,7 +539,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                       const SizedBox(height: 16),
                       Text(_error!, textAlign: TextAlign.center),
                       const SizedBox(height: 16),
-                      FilledButton.icon(onPressed: () => _initialize(), icon: const Icon(Icons.refresh), label: const Text('Повторить')),
+                      FilledButton.icon(onPressed: () { _fallbackIndex = 0; _initialize(); }, icon: const Icon(Icons.refresh), label: const Text('Повторить')),
                       const SizedBox(height: 8),
                     ],
                   )))
