@@ -50,7 +50,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _sourceSwitchInProgress = false;
   bool _nativeFallbackAttempted = false;
   bool _handingOffToNativePlayer = false;
-  bool _nativeHandoffStarted = false;
   Stopwatch _sourceStopwatch = Stopwatch();
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
@@ -933,16 +932,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             const text = (hint || '').toLowerCase();
             if (!/player|video|embed|stream|kodik|alloha|collaps|videocdn|kinogo|iframe|m3u8|mpd|mp4/i.test(key + ' ' + text)) return;
             sent.add(key);
-            const media = /\.(m3u8|mp4)(?:$|[?#])/i.test(parsed.pathname);
             window.flutter_inappwebview.callHandler('streamBridge', {
-              kind: media ? 'media' : 'player',
+              kind: /\.(m3u8|mpd|mp4)(?:$|[?#])/i.test(key) ? 'media' : 'player',
               url: key,
-              hint: text,
-              // Never read or transfer cookies, authorization values or page storage.
-              headers: media ? {
-                'Referer': location.href,
-                'User-Agent': navigator.userAgent
-              } : {}
+              hint: text
             });
           } catch (_) {}
         };
@@ -981,61 +974,23 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
 
   Future<void> _handleStreamBridgeCall(List<dynamic> args) async {
-    if (args.isEmpty || args.first is! Map || !mounted || _nativeHandoffStarted) return;
+    if (args.isEmpty || args.first is! Map) return;
     final data = Map<String, dynamic>.from(args.first as Map);
     final rawUrl = data['url']?.toString() ?? '';
     final kind = data['kind']?.toString() ?? '';
     final uri = Uri.tryParse(rawUrl);
-    debugPrint('[StreamBridge] detected ' + kind + ' on ' + (uri?.host ?? 'unknown host') + '; full URL withheld.');
-    if (kind != 'media' || uri == null || uri.scheme != 'https' ||
-        uri.host.isEmpty || uri.userInfo.isNotEmpty ||
-        !RegExp(r'\.(m3u8|mp4)$', caseSensitive: false).hasMatch(uri.path) ||
-        _isAdvertisingUrl(rawUrl) || _isGamblingUrl(rawUrl)) return;
-
-    // Only direct HTTPS HLS/MP4 streams are eligible. DRM manifests, cookies,
-    // tokens and arbitrary page state are deliberately not transferred.
-    final rawHeaders = data['headers'];
-    final headers = <String, String>{};
-    if (rawHeaders is Map) {
-      for (final entry in rawHeaders.entries) {
-        final key = entry.key.toString().toLowerCase();
-        final value = entry.value?.toString() ?? '';
-        if ((key == 'referer' || key == 'user-agent') && value.isNotEmpty &&
-            !value.contains('\r') && !value.contains('\n')) {
-          headers[key == 'referer' ? 'Referer' : 'User-Agent'] = value;
-        }
-      }
-    }
-
-    _nativeHandoffStarted = true;
-    _playerCheckToken++;
-    _connectionTimer?.cancel();
-    await PlayerEngineService().record(
-      providerId: _activeProviderId,
-      stage: 'native_stream_handoff',
-      success: true,
-      elapsedMs: _sourceStopwatch.elapsedMilliseconds,
-      message: 'Обнаружен прямой HTTPS HLS/MP4 поток; выполняется передача в нативный плеер.',
-    );
-    if (!mounted) return;
-    try {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => PlayerScreen(
-          streamUrl: uri.toString(),
-          title: widget.title,
-          streamHeaders: headers,
-        ),
+    debugPrint('[StreamBridge] detected $kind on ${uri?.host ?? 'unknown host'}; full URL withheld.');
+    if (kind == 'media') {
+      unawaited(PlayerEngineService().record(
+        providerId: _activeProviderId,
+        stage: 'media_resource_detected',
+        success: true,
+        elapsedMs: _sourceStopwatch.elapsedMilliseconds,
+        message: 'Страница обнаружила медиа-ресурс; его воспроизводимость проверяется самим плеером провайдера.',
       ));
-    } finally {
-      _nativeHandoffStarted = false;
-      if (mounted) {
-        await _enterFullscreen();
-        final activeController = _playerWindowController ?? _bootstrapController;
-        if (activeController != null) {
-          _schedulePlayerCheck(activeController, const Duration(seconds: 8));
-        }
-      }
     }
+    // Keep the source browsing context. A bare iframe URL in a new WebView
+    // can lose the site's opener, referrer and session state.
   }
 
   Future<void> _probePlayerWindow(InAppWebViewController controller) async {
