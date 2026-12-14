@@ -177,6 +177,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       ..start();
     setState(() {
       _sourceAttemptIndex = nextIndex;
+      _playerWindowId = null;
+      _playerWindowOpened = false;
+      _playerWindowController = null;
       _pageLoaded = false;
       _playerLoading = false;
       _error = null;
@@ -1008,13 +1011,40 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     for (var attempt = 1; attempt <= 8 && mounted; attempt++) {
       try {
         final result = await controller.evaluateJavascript(source: script);
-        debugPrint('[KinoKino PLAYER_PROBE] attempt=$attempt $result');
+        debugPrint('[KinoKino PLAYER_PROBE] attempt=$attempt completed');
+        final raw = result?.toString() ?? '';
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          final videoCount = (decoded['videoCount'] as num?)?.toInt() ?? 0;
+          final frameCount = (decoded['playerFrameCount'] as num?)?.toInt() ?? 0;
+          if (videoCount > 0 || frameCount > 0) {
+            await PlayerEngineService().record(
+              providerId: _activeProviderId,
+              stage: 'player_window_probe',
+              success: true,
+              elapsedMs: _sourceStopwatch.elapsedMilliseconds,
+              message: 'В окне плеера найден video или iframe.',
+            );
+            return;
+          }
+        }
       } catch (e) {
-        debugPrint('[KinoKino PLAYER_PROBE] attempt=$attempt error=$e');
+        debugPrint('[KinoKino PLAYER_PROBE] attempt=$attempt failed: $e');
       }
       if (attempt < 8) {
         await Future<void>.delayed(const Duration(seconds: 3));
       }
+    }
+    if (mounted && _playerWindowOpened) {
+      await PlayerEngineService().record(
+        providerId: _activeProviderId,
+        stage: 'player_window_probe',
+        success: false,
+        elapsedMs: _sourceStopwatch.elapsedMilliseconds,
+        failureCode: 'empty_player_window',
+        message: 'Окно открылось, но в нём не обнаружен видеоплеер.',
+      );
+      await _tryNextPlayerSource('player window contains no video or iframe');
     }
   }
 
