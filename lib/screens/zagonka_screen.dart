@@ -1066,7 +1066,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _playerControlsTimer?.cancel();
     _connectionTimer?.cancel();
     SystemChrome.setSystemUIChangeCallback(null);
-    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
