@@ -10,6 +10,9 @@ import 'package:flutter_inappwebview_forge/flutter_inappwebview_forge.dart';
 
 import '../services/ad_filter_engine.dart';
 import '../services/player_engine_service.dart';
+import '../services/internet_archive_service.dart';
+import '../services/wikimedia_commons_service.dart';
+import 'player_screen.dart';
 
 class ZagonkaScreen extends StatefulWidget {
   const ZagonkaScreen({
@@ -45,6 +48,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Timer? _playerControlsTimer;
   Timer? _connectionTimer;
   bool _sourceSwitchInProgress = false;
+  bool _nativeFallbackAttempted = false;
+  Stopwatch _sourceStopwatch = Stopwatch();
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
   String? _error;
@@ -53,6 +58,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   @override
   void initState() {
     super.initState();
+    _sourceStopwatch.start();
     // A provider can stall before onLoadStop/onReceivedError fires. Never leave
     // the user on an endless "connecting" overlay: advance to the next source.
     _armConnectionTimeout();
@@ -131,7 +137,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       providerId: _activeProviderId,
       stage: 'web_player_attempt',
       success: false,
-      elapsedMs: 0,
+      elapsedMs: _sourceStopwatch.elapsedMilliseconds,
       failureCode: _diagnosticFailureCode(reason),
       message: reason,
     );
@@ -140,6 +146,14 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     final nextIndex = _sourceAttemptIndex + 1;
     if (nextIndex >= _playerSourceHosts.length) {
       debugPrint('[KinoKino] no player source left after ' + reason);
+      if (!_nativeFallbackAttempted) {
+        _nativeFallbackAttempted = true;
+        await _tryNativeLicensedFallback();
+        if (!mounted || _playerWindowOpened) {
+          _sourceSwitchInProgress = false;
+          return;
+        }
+      }
       await PlayerEngineService().record(
         providerId: 'source_dispatcher',
         stage: 'web_player_fallback',
@@ -158,6 +172,9 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
     _armConnectionTimeout();
+    _sourceStopwatch
+      ..reset()
+      ..start();
     setState(() {
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
@@ -174,6 +191,64 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     } finally {
       _sourceSwitchInProgress = false;
     }
+  }
+
+  Future<void> _tryNativeLicensedFallback() async {
+    if (!mounted || widget.isSeries || (widget.year ?? 0) <= 0) return;
+    setState(() {
+      _playerLoading = true;
+      _error = null;
+    });
+    final year = widget.year!;
+    final title = widget.title.trim();
+    final sources = await PlayerEngineService().discoverLicensedSources(
+      providers: {
+        'internet_archive': () => InternetArchiveService().findLicensedVideo(
+          title,
+          expectedRuntimeMinutes: 0,
+          expectedYear: year,
+          displayTitle: title,
+        ),
+        'wikimedia_commons': () => WikimediaCommonsService().findLicensedVideo(
+          title,
+          expectedYear: year,
+          expectedRuntimeMinutes: 0,
+          displayTitle: title,
+        ),
+      },
+      providerTimeout: const Duration(seconds: 25),
+    );
+    if (!mounted) return;
+    if (sources.isEmpty) {
+      await PlayerEngineService().record(
+        providerId: 'native_media3',
+        stage: 'fallback',
+        success: false,
+        elapsedMs: 0,
+        failureCode: 'no_licensed_source',
+        message: 'Не найден независимый источник с подтверждённой открытой лицензией.',
+      );
+      setState(() {
+        _playerLoading = false;
+        _error = 'Встроенные плееры недоступны, а независимый лицензированный видеопоток не найден.';
+      });
+      return;
+    }
+    await PlayerEngineService().record(
+      providerId: 'native_media3',
+      stage: 'fallback',
+      success: true,
+      elapsedMs: 0,
+    );
+    final first = sources.first;
+    await Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => PlayerScreen(
+        streamUrl: first.url.toString(),
+        title: widget.title,
+        variants: first.variants,
+        fallbackSources: sources.skip(1).toList(growable: false),
+      ),
+    ));
   }
 
   String _diagnosticFailureCode(String reason) {
@@ -684,12 +759,21 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           if (isFrame) {
             target.addEventListener('load', ready, {once:true});
             setTimeout(() => { if (!finished) ready(); }, 5000);
-          } else if (target.readyState >= 2 && target.videoWidth > 0) {
-            ready();
           } else {
-            target.addEventListener('loadeddata', ready, {once:true});
-            target.addEventListener('canplay', ready, {once:true});
-            setTimeout(() => { if (!finished) ready(); }, 5000);
+            if (!target.__kinoPlaybackEvents) {
+              target.__kinoPlaybackEvents = true;
+              target.addEventListener('playing', () => notify('playing'));
+              target.addEventListener('error', () => notify('error'));
+              target.addEventListener('waiting', () => notify('loading'));
+              target.addEventListener('stalled', () => notify('loading'));
+            }
+            if (target.readyState >= 2 && target.videoWidth > 0) {
+              ready();
+            } else {
+              target.addEventListener('loadeddata', ready, {once:true});
+              target.addEventListener('canplay', ready, {once:true});
+              setTimeout(() => { if (!finished) ready(); }, 5000);
+            }
           }
         };
         const detect = () => {
@@ -882,7 +966,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     final data = Map<String, dynamic>.from(args.first as Map);
     final rawUrl = data['url']?.toString() ?? '';
     final kind = data['kind']?.toString() ?? '';
-    debugPrint('[StreamBridge] detected $kind: $rawUrl');
+    final uri = Uri.tryParse(rawUrl);
+    debugPrint('[StreamBridge] detected $kind on ${uri?.host ?? 'unknown host'}; full URL withheld.');
     // Keep the source browsing context. A bare iframe URL in a new WebView
     // can lose the site's opener, referrer and session state.
   }
