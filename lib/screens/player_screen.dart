@@ -73,6 +73,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     // On Android, open the player in immersive mode so system bars stay hidden.
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _fullscreen = true;
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
     if (widget.onDiscoverSources != null) {
@@ -434,6 +438,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.setFullScreen(false);
     } else if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      SystemChrome.setPreferredOrientations(const []);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     _controller?.removeListener(_onChanged);
