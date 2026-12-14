@@ -120,11 +120,14 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _sourceAttemptIndex = index;
       _playerWindowId = null;
       _playerWindowOpened = false;
+      _playerWindowController = null;
       _pageLoaded = false;
       _playerLoading = true;
       _error = null;
     });
-    await _leaveFullscreen();
+    _sourceStopwatch
+      ..reset()
+      ..start();
     await _bootstrapController?.loadUrl(
       urlRequest: URLRequest(url: _urlForSource(index)),
     );
@@ -971,6 +974,15 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     final kind = data['kind']?.toString() ?? '';
     final uri = Uri.tryParse(rawUrl);
     debugPrint('[StreamBridge] detected $kind on ${uri?.host ?? 'unknown host'}; full URL withheld.');
+    if (kind == 'media') {
+      unawaited(PlayerEngineService().record(
+        providerId: _activeProviderId,
+        stage: 'media_resource_detected',
+        success: true,
+        elapsedMs: _sourceStopwatch.elapsedMilliseconds,
+        message: 'Страница обнаружила медиа-ресурс; его воспроизводимость проверяется самим плеером провайдера.',
+      ));
+    }
     // Keep the source browsing context. A bare iframe URL in a new WebView
     // can lose the site's opener, referrer and session state.
   }
@@ -1138,7 +1150,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           providerId: _activeProviderId,
                           stage: 'playback_started',
                           success: true,
-                          elapsedMs: 0,
+                          elapsedMs: _sourceStopwatch.elapsedMilliseconds,
                         ));
                       } else if (mounted && state == 'error') {
                         unawaited(PlayerEngineService().record(
@@ -1183,7 +1195,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     providerId: _activeProviderId,
                     stage: 'page_loaded',
                     success: true,
-                    elapsedMs: 0,
+                    elapsedMs: _sourceStopwatch.elapsedMilliseconds,
                   ));
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
@@ -1302,7 +1314,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     providerId: _activeProviderId,
                     stage: 'player_window_loaded',
                     success: true,
-                    elapsedMs: 0,
+                    elapsedMs: _sourceStopwatch.elapsedMilliseconds,
                   ));
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
@@ -1438,11 +1450,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     const SizedBox(height: 18),
                     Text(
                       _error ??
-                          (_playerLoading
-                              ? 'Загружаем видеоплеер…'
-                              : (_pageLoaded
-                                  ? 'Плеер готовится к запуску…'
-                                  : 'Подключаем плеер…')),
+                          'Поиск источников…',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white70,
