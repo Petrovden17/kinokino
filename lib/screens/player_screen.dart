@@ -9,7 +9,7 @@ import '../services/player_engine_service.dart';
 import '../services/internet_archive_service.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, this.streamUrl = '', required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.fallbackSources = const [], this.onDiscoverSources, this.onCancelDiscovery});
+  const PlayerScreen({super.key, this.streamUrl = '', required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.fallbackSources = const [], this.onDiscoverSources, this.onCancelDiscovery, this.streamHeaders = const {}});
   final String streamUrl;
   final Future<List<ArchiveVideo>> Function()? onDiscoverSources;
   final VoidCallback? onCancelDiscovery;
@@ -20,6 +20,8 @@ class PlayerScreen extends StatefulWidget {
   final Future<ArchiveVideo?> Function(Map<String, dynamic>)? onResolveEpisode;
   final Future<ArchiveVideo?> Function(String language)? onResolveAudio;
   final List<ArchiveVideo> fallbackSources;
+  /// Safe HTTP context for direct streams resolved from the embedded provider.
+  final Map<String, String> streamHeaders;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -152,7 +154,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       if (!mounted || generation != _initializeGeneration) return;
 
       final uri = LegalSourceService().validateAuthorizedStream(_activeUrl);
-      next = VideoPlayerController.networkUrl(uri);
+      next = VideoPlayerController.networkUrl(uri, httpHeaders: widget.streamHeaders);
       _controller = next;
       next.addListener(_onChanged);
 
