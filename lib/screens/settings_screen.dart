@@ -154,7 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (!mounted) return;
     setState(() {
-      _diagnosticsResult = lines.join('\\n');
+      _diagnosticsResult = lines.join('\n');
       _diagnosticsRunning = false;
     });
   }
