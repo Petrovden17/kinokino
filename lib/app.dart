@@ -30,6 +30,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   DateTime? _lastBackPress;
+  bool _ready = false;
   bool _updatePromptShown = false;
   bool _betaPromptShown = false;
   bool _betaCheckAttempted = false;
@@ -106,6 +107,7 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
       // Default settings are already available synchronously.
     }
     if (!mounted) return;
+    setState(() => _ready = true);
     _scheduleUpdateChecks();
   }
 
@@ -343,14 +345,12 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
                   if (mounted) setState(() {});
                 });
               }
-              // Never hold the authenticated user on a blank/loading page while
-              // local secure storage or SharedPreferences initialize. HomeScreen
-              // is rendered immediately; profile/settings hydration completes
-              // asynchronously and triggers a rebuild when ready.
-              return HomeScreen(
-                profileService: _profiles,
-                settingsService: _settings,
-              );
+              return _ready
+                ? HomeScreen(profileService: _profiles, settingsService: _settings)
+                : const Scaffold(
+                    backgroundColor: Color(0xFF080B12),
+                    body: Center(child: CircularProgressIndicator()),
+                  );
             },
           ),
     );
