@@ -1303,8 +1303,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         isMainFrame: action.isForMainFrame,
                         headers: null,
                       );
-                  if (_isAdvertisingUrl(target) || listBlocked) {
-                    debugPrint('[KinoKino player] blocked ad navigation: $target');
+                  if (_isAdvertisingUrl(target) || _isGamblingUrl(target) || listBlocked) {
+                    debugPrint('[KinoKino player] blocked ad/gambling navigation: $target');
                     return NavigationActionPolicy.CANCEL;
                   }
                   return NavigationActionPolicy.ALLOW;
