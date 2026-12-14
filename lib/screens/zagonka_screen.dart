@@ -438,30 +438,31 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           forMainFrameOnly: false,
           source: r"""
             (() => {
-              const denyPopup = () => null;
-              try {
-                Object.defineProperty(window, 'open', {
-                  configurable: false,
-                  enumerable: true,
-                  writable: false,
-                  value: denyPopup
-                });
-              } catch (_) {
-                try { window.open = denyPopup; } catch (_) {}
-              }
-              const blockBlankTarget = (event) => {
+              const isAdTarget = (raw) => {
+                try {
+                  const url = new URL(String(raw || ''), location.href);
+                  const host = url.hostname.toLowerCase();
+                  return /doubleclick|googlesyndication|googleadservices|adservice|taboola|outbrain|mgid|popads|popcash|exoclick|propellerads|casino|bet365|1xbet|mostbet/.test(host);
+                } catch (_) { return false; }
+              };
+              // Preserve legitimate player popups. The native onCreateWindow
+              // callback applies the same ad/gambling checks before attaching
+              // any new window inside the app.
+              const nativeOpen = window.open.bind(window);
+              window.open = (url, ...args) => isAdTarget(url) ? null : nativeOpen(url, ...args);
+              const blockAdBlankTarget = (event) => {
                 const link = event.target && event.target.closest
                   ? event.target.closest('a[target="_blank"],area[target="_blank"]')
                   : null;
-                if (!link) return;
+                if (!link || !isAdTarget(link.href)) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
               };
-              document.addEventListener('click', blockBlankTarget, true);
-              document.addEventListener('auxclick', blockBlankTarget, true);
+              document.addEventListener('click', blockAdBlankTarget, true);
+              document.addEventListener('auxclick', blockAdBlankTarget, true);
               document.addEventListener('submit', (event) => {
                 const form = event.target;
-                if (form && form.target === '_blank') {
+                if (form && form.target === '_blank' && isAdTarget(form.action)) {
                   event.preventDefault();
                   event.stopImmediatePropagation();
                 }
@@ -473,7 +474,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   InAppWebViewSettings get _webSettings => InAppWebViewSettings(
         javaScriptEnabled: true,
-        javaScriptCanOpenWindowsAutomatically: false,
+        javaScriptCanOpenWindowsAutomatically: true,
         mediaPlaybackRequiresUserGesture: false,
         allowsInlineMediaPlayback: true,
         domStorageEnabled: true,
@@ -483,7 +484,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         enableEncryptedMedia: true,
         enableMedia: true,
         isElementFullscreenEnabled: true,
-        supportMultipleWindows: false,
+        supportMultipleWindows: true,
         useHybridComposition: defaultTargetPlatform == TargetPlatform.android,
         mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
         transparentBackground: false,
