@@ -46,6 +46,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _playerLoading = false;
   bool _nativeStreamCaptured = false;
   bool _sitePlayerVisible = false;
+  bool _playerLaunchRequested = false;
   bool _playerWindowOpened = false;
   int? _playerWindowId;
   bool _isFullscreen = false;
@@ -158,6 +159,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     _playerCheckToken++;
     setState(() {
       _sitePlayerVisible = false;
+      _playerLaunchRequested = false;
       _sourceAttemptIndex = index;
       _playerWindowId = null;
       _playerWindowOpened = false;
@@ -187,6 +189,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
     setState(() {
       _sitePlayerVisible = false;
+      _playerLaunchRequested = false;
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
       _playerLoading = false;
@@ -1271,6 +1274,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           : null;
                       if (mounted && state == 'loading') {
                         setState(() {
+                          _playerLaunchRequested = true;
                           _playerLoading = true;
                         });
                         final current = _bootstrapController;
@@ -1291,6 +1295,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           _sitePlayerVisible = true;
                         });
                       } else if (mounted && state == 'ready') {
+                        _playerLaunchRequested = false;
                         _playerCheckToken++;
                         setState(() {
                           _playerLoading = false;
@@ -1382,20 +1387,28 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onCreateWindow: (_, action) async {
                   final target = action.request.url?.toString();
                   final uri = Uri.tryParse(target ?? '');
-                  final trustedPlayerPopup = _sitePlayerVisible &&
+                  // The provider may open its actual player window before the
+                  // bootstrap page's JS detector reports a visible player.
+                  // Accept only a main-frame HTTPS popup tied to a launch
+                  // request or an actual browser gesture; never require the
+                  // hidden source page itself to become visible.
+                  final launchWasRequested =
+                      _playerLaunchRequested || action.hasGesture == true;
+                  final trustedPlayerPopup = launchWasRequested &&
                       action.isForMainFrame &&
                       uri != null &&
                       uri.scheme == 'https' &&
                       uri.host.isNotEmpty &&
                       !_isAdvertisingUrl(target);
                   if (!trustedPlayerPopup || _playerWindowOpened) {
-                    debugPrint('[KinoKino] blocked untrusted popup: $target');
+                    debugPrint('[KinoKino] blocked popup: $target; gesture=${action.hasGesture}; launch=$_playerLaunchRequested');
                     return false;
                   }
-                  debugPrint('[KinoKino] accepted trusted player popup: ${uri.host}${uri.path}');
+                  debugPrint('[KinoKino] accepted player popup: ${uri.host}${uri.path}');
                   setState(() {
                     _playerWindowId = action.windowId;
                     _playerWindowOpened = true;
+                    _playerLaunchRequested = false;
                     _playerLoading = true;
                     _sitePlayerVisible = true;
                   });
