@@ -192,6 +192,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
           failureCode: e is TimeoutException ? 'timeout' : e is FormatException ? 'invalid_source' : 'initialize_failed',
           message: _friendlyError(e),
         );
+        if (!mounted || generation != _initializeGeneration) return;
         if (_fallbackIndex < _fallbackQueue.length) {
           final candidate = _fallbackQueue[_fallbackIndex++];
           _activeProviderId = candidate.identifier.startsWith('commons:')
@@ -222,6 +223,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       failureCode: 'playback_error',
       message: 'Видеопоток завершился ошибкой во время воспроизведения.',
     );
+    if (!mounted) {
+      _switchingFallback = false;
+      return;
+    }
     final candidate = _fallbackQueue[_fallbackIndex++];
     _activeProviderId = candidate.identifier.startsWith('commons:')
         ? 'wikimedia_commons'
