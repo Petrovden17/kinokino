@@ -95,10 +95,18 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _initializeServices() async {
-    // TV firmware can lack secure-storage services. A local storage failure
-    // must not strand a successfully authenticated user on a loading screen.
-    try { await _profiles.initialize(); } catch (_) {}
-    try { await _settings.initialize(); } catch (_) {}
+    // Local storage is useful but must never hold the first screen hostage.
+    // Some Android devices can stall while opening the Keystore/SharedPreferences.
+    try {
+      await _profiles.initialize().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // Continue with the in-memory/default profile state.
+    }
+    try {
+      await _settings.initialize().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // Default settings are already available synchronously.
+    }
     if (!mounted) return;
     setState(() => _ready = true);
     _scheduleUpdateChecks();
@@ -325,16 +333,27 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
                 _profiles.ensurePrimaryProfile(
                   user.id,
                   (user.userMetadata?['display_name'] as String?) ?? user.email?.split('@').first ?? 'Мой профиль',
+                ).timeout(
+                  const Duration(seconds: 8),
+                  onTimeout: () {
+                    // Show the actual home screen even if Android storage is slow.
+                    // Profile creation can finish later; the profile page has a guest fallback.
+                  },
                 ).then((_) {
                   _localProfileReadyForUser = user.id;
                   if (mounted) setState(() {});
                 }).catchError((_) {
-                  _localProfileEnsuredForUser = null;
+                  // A profile-storage failure must not leave the whole app blank.
+                  _localProfileReadyForUser = user.id;
+                  if (mounted) setState(() {});
                 });
               }
-              return _ready && _localProfileReadyForUser == user.id
+              return _ready
                 ? HomeScreen(profileService: _profiles, settingsService: _settings)
-                : const Scaffold(body: Center(child: CircularProgressIndicator()));
+                : const Scaffold(
+                    backgroundColor: Color(0xFF080B12),
+                    body: Center(child: CircularProgressIndicator()),
+                  );
             },
           ),
     );
