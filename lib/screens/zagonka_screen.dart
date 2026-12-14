@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview_forge/flutter_inappwebview_forge.dart';
 
 import '../services/ad_filter_engine.dart';
+import '../services/player_engine_service.dart';
 
 class ZagonkaScreen extends StatefulWidget {
   const ZagonkaScreen({
@@ -91,6 +92,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   WebUri get _pageUrl => _urlForSource(_sourceAttemptIndex);
 
+  String get _activeProviderId => _playerSourceHosts[_sourceAttemptIndex]
+      .replaceFirst('www.', '')
+      .replaceAll('.', '_');
+
   void _armConnectionTimeout() {
     _connectionTimer?.cancel();
     _connectionTimer = Timer(const Duration(seconds: 25), () {
@@ -122,11 +127,27 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   Future<void> _tryNextPlayerSource(String reason) async {
     if (!mounted || _sourceSwitchInProgress) return;
     _sourceSwitchInProgress = true;
+    await PlayerEngineService().record(
+      providerId: _activeProviderId,
+      stage: 'web_player_attempt',
+      success: false,
+      elapsedMs: 0,
+      failureCode: _diagnosticFailureCode(reason),
+      message: reason,
+    );
     _connectionTimer?.cancel();
     _playerCheckToken++;
     final nextIndex = _sourceAttemptIndex + 1;
     if (nextIndex >= _playerSourceHosts.length) {
       debugPrint('[KinoKino] no player source left after ' + reason);
+      await PlayerEngineService().record(
+        providerId: 'source_dispatcher',
+        stage: 'web_player_fallback',
+        success: false,
+        elapsedMs: 0,
+        failureCode: 'all_sources_failed',
+        message: 'Все встроенные источники завершились ошибкой.',
+      );
       setState(() {
         _pageLoaded = false;
         _playerLoading = false;
@@ -153,6 +174,15 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     } finally {
       _sourceSwitchInProgress = false;
     }
+  }
+
+  String _diagnosticFailureCode(String reason) {
+    final value = reason.toLowerCase();
+    if (value.contains('timeout') || value.contains('timed out')) return 'timeout';
+    if (value.contains('http')) return 'http_error';
+    if (value.contains('network')) return 'network_error';
+    if (value.contains('not found') || value.contains('no embedded')) return 'player_not_found';
+    return 'provider_error';
   }
 
   void _schedulePlayerCheck(InAppWebViewController controller, Duration delay) {
@@ -185,7 +215,15 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       try {
         final result = await controller.evaluateJavascript(source: probe);
         final state = int.tryParse(result.toString()) ?? -1;
-        if (state == 2) return;
+        if (state == 2) {
+          await PlayerEngineService().record(
+            providerId: _activeProviderId,
+            stage: 'embedded_player_detected',
+            success: true,
+            elapsedMs: delay.inMilliseconds,
+          );
+          return;
+        }
         if (state == 0 || _playerLoading) {
           await _tryNextPlayerSource(state == 0 ? 'no embedded player / not found page' : 'player launch timed out');
         }
@@ -974,6 +1012,29 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                         setState(() {
                           _playerLoading = false;
                         });
+                        unawaited(PlayerEngineService().record(
+                          providerId: _activeProviderId,
+                          stage: 'embedded_player_ready',
+                          success: true,
+                          elapsedMs: 0,
+                        ));
+                      } else if (mounted && state == 'playing') {
+                        unawaited(PlayerEngineService().record(
+                          providerId: _activeProviderId,
+                          stage: 'playback_started',
+                          success: true,
+                          elapsedMs: 0,
+                        ));
+                      } else if (mounted && state == 'error') {
+                        unawaited(PlayerEngineService().record(
+                          providerId: _activeProviderId,
+                          stage: 'playback_error',
+                          success: false,
+                          elapsedMs: 0,
+                          failureCode: 'html5_media_error',
+                          message: 'HTML5-видеоплеер сообщил об ошибке.',
+                        ));
+                        unawaited(_tryNextPlayerSource('HTML5 video playback error'));
                       }
                       return {'accepted': true};
                     },
@@ -1003,6 +1064,12 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onLoadStop: (controller, url) async {
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino bootstrap] loaded: $url');
+                  unawaited(PlayerEngineService().record(
+                    providerId: _activeProviderId,
+                    stage: 'page_loaded',
+                    success: true,
+                    elapsedMs: 0,
+                  ));
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
                   if (!_pageLoaded) {
@@ -1116,16 +1183,28 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
                 onLoadStop: (controller, url) async {
                   debugPrint('[KinoKino player] loaded: $url');
+                  unawaited(PlayerEngineService().record(
+                    providerId: _activeProviderId,
+                    stage: 'player_window_loaded',
+                    success: true,
+                    elapsedMs: 0,
+                  ));
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
                   _probePlayerWindow(controller);
                 },
-                onReceivedError: (_, request, error) => debugPrint(
-                  '[KinoKino player] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
-                ),
-                onReceivedHttpError: (_, request, response) => debugPrint(
-                  '[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}',
-                ),
+                onReceivedError: (_, request, error) {
+                  debugPrint('[KinoKino player] error main=${request.isForMainFrame}: ${error.description}; ${request.url}');
+                  if (request.isForMainFrame == true && mounted) {
+                    Future<void>.microtask(() => _tryNextPlayerSource('player window network error'));
+                  }
+                },
+                onReceivedHttpError: (_, request, response) {
+                  debugPrint('[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}');
+                  if (request.isForMainFrame == true && (response.statusCode ?? 0) >= 400 && mounted) {
+                    Future<void>.microtask(() => _tryNextPlayerSource('player window HTTP ${response.statusCode}'));
+                  }
+                },
                 onCloseWindow: (_) {
                   if (mounted) setState(() {
                     _playerWindowId = null;
