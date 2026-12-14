@@ -345,12 +345,14 @@ class _KinoKinoAppState extends State<KinoKinoApp> with WidgetsBindingObserver {
                   if (mounted) setState(() {});
                 });
               }
-              return _ready
-                ? HomeScreen(profileService: _profiles, settingsService: _settings)
-                : const Scaffold(
-                    backgroundColor: Color(0xFF080B12),
-                    body: Center(child: CircularProgressIndicator()),
-                  );
+              // Never hold the authenticated user on a blank/loading page while
+              // local secure storage or SharedPreferences initialize. HomeScreen
+              // is rendered immediately; profile/settings hydration completes
+              // asynchronously and triggers a rebuild when ready.
+              return HomeScreen(
+                profileService: _profiles,
+                settingsService: _settings,
+              );
             },
           ),
     );
