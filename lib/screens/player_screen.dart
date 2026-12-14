@@ -9,8 +9,10 @@ import '../services/player_engine_service.dart';
 import '../services/internet_archive_service.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.streamUrl, required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.fallbackSources = const []});
+  const PlayerScreen({super.key, this.streamUrl = '', required this.title, this.variants = const [], this.preferredVideoQuality = 'auto', this.onChooseEpisode, this.onResolveEpisode, this.onResolveAudio, this.fallbackSources = const [], this.onDiscoverSources, this.onCancelDiscovery});
   final String streamUrl;
+  final Future<List<ArchiveVideo>> Function()? onDiscoverSources;
+  final VoidCallback? onCancelDiscovery;
   final String title;
   final List<ArchiveVideoVariant> variants;
   final String preferredVideoQuality;
@@ -43,6 +45,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   late List<ArchiveVideo> _fallbackQueue;
   int _fallbackIndex = 0;
   bool _switchingFallback = false;
+  bool _searchingSources = false;
   String _activeProviderId = 'primary';
 
   ArchiveVideoVariant? _preferredVariant(List<ArchiveVideoVariant> variants, String preference) {
@@ -72,8 +75,60 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _fullscreen = true;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
-    _initialize();
+    if (widget.onDiscoverSources != null) {
+      _discoverAndStart();
+    } else {
+      _initialize();
+    }
     _scheduleControlsHide();
+  }
+
+  Future<void> _discoverAndStart() async {
+    final discover = widget.onDiscoverSources;
+    if (discover == null) {
+      await _initialize();
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _searchingSources = true;
+        _busy = true;
+        _error = null;
+      });
+    }
+    try {
+      final sources = await discover();
+      if (!mounted) return;
+      if (sources.isEmpty) {
+        setState(() {
+          _searchingSources = false;
+          _busy = false;
+          _error = 'Не удалось найти подходящий источник. Проверьте подключение и повторите поиск.';
+        });
+        return;
+      }
+      _fallbackQueue
+        ..clear()
+        ..addAll(sources.skip(1));
+      _fallbackIndex = 0;
+      final first = sources.first;
+      _activeProviderId = first.identifier.startsWith('commons:')
+          ? 'wikimedia_commons'
+          : 'internet_archive';
+      _activeVariants = first.variants;
+      _activeUrl = _preferredVariant(first.variants, widget.preferredVideoQuality)
+              ?.url.toString() ??
+          first.url.toString();
+      setState(() => _searchingSources = false);
+      await _initialize();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _searchingSources = false;
+        _busy = false;
+        _error = _friendlyError(error);
+      });
+    }
   }
 
   Future<void> _initialize({bool autoplay = true, Duration resumeAt = Duration.zero}) async {
@@ -153,7 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (_switchingFallback || _fallbackIndex >= _fallbackQueue.length) return;
     _switchingFallback = true;
     final previous = _controller;
-    final wasPlaying = previous?.value.isPlaying ?? true;
+    const wasPlaying = true;
     final resumeAt = previous?.value.position ?? Duration.zero;
     await PlayerEngineService().record(
       providerId: _activeProviderId,
@@ -164,7 +219,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       message: 'Видеопоток завершился ошибкой во время воспроизведения.',
     );
     final candidate = _fallbackQueue[_fallbackIndex++];
-    _activeProviderId = candidate.creator.toLowerCase().contains('wikimedia')
+    _activeProviderId = candidate.identifier.startsWith('commons:')
         ? 'wikimedia_commons'
         : 'internet_archive';
     _activeVariants = candidate.variants;
@@ -375,6 +430,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     _initializeGeneration++;
     _controlsTimer?.cancel();
+    widget.onCancelDiscovery?.call();
     if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.setFullScreen(false);
     } else if (_fullscreen && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -539,7 +595,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             child: _busy
               ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                   CircularProgressIndicator(), SizedBox(height: 14),
-                  Text('Загружаем видео…'),
+                  Text(_searchingSources ? 'Поиск источников…' : 'Загружаем видео…'),
                 ]))
               : _error != null
                 ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
@@ -548,7 +604,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                       const SizedBox(height: 16),
                       Text(_error!, textAlign: TextAlign.center),
                       const SizedBox(height: 16),
-                      FilledButton.icon(onPressed: () { _fallbackIndex = 0; _initialize(); }, icon: const Icon(Icons.refresh), label: const Text('Повторить')),
+                      FilledButton.icon(onPressed: () { _fallbackIndex = 0; if (widget.onDiscoverSources != null) { _discoverAndStart(); } else { _initialize(); } }, icon: const Icon(Icons.refresh), label: const Text('Повторить')),
                       const SizedBox(height: 8),
                     ],
                   )))
