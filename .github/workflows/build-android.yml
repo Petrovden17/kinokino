@@ -1,4 +1,5 @@
 name: Build KinoKino for Android
+# Rebuild after restoring the known-good Android startup entrypoint.
 
 concurrency:
   group: kinokino-android-${{ github.ref }}
