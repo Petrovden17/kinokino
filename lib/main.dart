@@ -74,21 +74,119 @@ Future<void> _initializeAndroidBackgroundTasks() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(
-    url: 'https://rsubtcrfnpqijpwjcbyc.supabase.co',
-    publishableKey: 'sb_publishable_A9NQcq9Umjv5yjcYyIWEZQ_5CKetTKu',
-    authOptions: FlutterAuthClientOptions(
-      localStorage: SecureAuthLocalStorage(),
-    ),
-  );
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
-    await windowManager.ensureInitialized();
-    await windowManager.setFullScreen(false);
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  runApp(const _StartupGate());
+}
+
+class _StartupGate extends StatefulWidget {
+  const _StartupGate({super.key});
+
+  @override
+  State<_StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<_StartupGate> {
+  Object? _error;
+  bool _ready = false;
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
   }
-  runApp(const KinoKinoApp());
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    unawaited(_initializeAndroidBackgroundTasks());
+
+  Future<void> _initialize() async {
+    if (_running || _ready) return;
+    setState(() {
+      _running = true;
+      _error = null;
+    });
+    try {
+      await Supabase.initialize(
+        url: 'https://rsubtcrfnpqijpwjcbyc.supabase.co',
+        publishableKey: 'sb_publishable_A9NQcq9Umjv5yjcYyIWEZQ_5CKetTKu',
+        authOptions: FlutterAuthClientOptions(
+          localStorage: SecureAuthLocalStorage(),
+        ),
+      );
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        await windowManager.ensureInitialized();
+        await windowManager.setFullScreen(false);
+        sqfliteFfiInit();
+        databaseFactory = databaseFactoryFfi;
+      }
+      if (!mounted) return;
+      setState(() {
+        _ready = true;
+        _running = false;
+      });
+    } catch (error, stack) {
+      debugPrint('[KinoKino] startup initialization failed: $error');
+      debugPrintStack(stackTrace: stack);
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _running = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) {
+      return const KinoKinoApp();
+    }
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark(useMaterial3: true),
+      home: Scaffold(
+        backgroundColor: const Color(0xFF080B12),
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _running
+                  ? const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 18),
+                        Text('Запускаем KinoKino…'),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline, color: Colors.orange, size: 44),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Не удалось запустить KinoKino',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Ошибка запуска сервисов. Проверь интернет и попробуй ещё раз.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        SelectableText(
+                          _error?.toString() ?? 'Неизвестная ошибка',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: _initialize,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Повторить запуск'),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
