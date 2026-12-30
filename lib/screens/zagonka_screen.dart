@@ -44,6 +44,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _isFullscreen = false;
   int _sourceAttemptIndex = 0;
   int _playerCheckToken = 0;
+  Timer? _connectionTimer;
+  bool _sourceSwitchInProgress = false;
   String? _error;
   final Expando<String> _sourceUrlByController = Expando<String>('kinoSourceUrl');
 
@@ -78,9 +80,21 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
 
   WebUri get _pageUrl => _urlForSource(_sourceAttemptIndex);
 
+  void _armConnectionTimeout() {
+    _connectionTimer?.cancel();
+    final sourceIndex = _sourceAttemptIndex;
+    _connectionTimer = Timer(const Duration(seconds: 30), () {
+      if (!mounted || sourceIndex != _sourceAttemptIndex || _pageLoaded ||
+          _playerWindowOpened || _error != null) return;
+      debugPrint('[KinoKino] source connection timed out: ${_playerSourceHosts[sourceIndex]}');
+      unawaited(_tryNextPlayerSource('source connection timed out'));
+    });
+  }
+
   Future<void> _selectPlayerSource(int index) async {
     if (!mounted || index < 0 || index >= _playerSourceHosts.length ||
-        index == _sourceAttemptIndex) return;
+        index == _sourceAttemptIndex || _sourceSwitchInProgress) return;
+    _connectionTimer?.cancel();
     _playerCheckToken++;
     setState(() {
       _sourceAttemptIndex = index;
@@ -94,13 +108,21 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _error = null;
     });
     await _leaveFullscreen();
-    await _bootstrapController?.loadUrl(
-      urlRequest: URLRequest(url: _urlForSource(index)),
-    );
+    _armConnectionTimeout();
+    try {
+      await _bootstrapController?.loadUrl(
+        urlRequest: URLRequest(url: _urlForSource(index)),
+      );
+    } catch (error) {
+      debugPrint('[KinoKino] manual source switch failed: $error');
+      unawaited(_tryNextPlayerSource('manual source switch failed: $error'));
+    }
   }
 
   Future<void> _tryNextPlayerSource(String reason) async {
-    if (!mounted) return;
+    if (!mounted || _sourceSwitchInProgress) return;
+    _sourceSwitchInProgress = true;
+    _connectionTimer?.cancel();
     _playerCheckToken++;
     final nextIndex = _sourceAttemptIndex + 1;
     if (nextIndex >= _playerSourceHosts.length) {
@@ -108,11 +130,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       setState(() {
         _pageLoaded = false;
         _playerLoading = false;
-        _error = 'На доступных источниках плеер не найден. Попробуй позже.';
+        _error = 'Не удалось подключить плеер. Проверь интернет или попробуй другой источник.';
       });
+      _sourceSwitchInProgress = false;
       return;
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
+    _armConnectionTimeout();
     setState(() {
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
@@ -123,9 +147,18 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _playerWindowOpened = false;
       _error = null;
     });
-    await _bootstrapController?.loadUrl(
-      urlRequest: URLRequest(url: _urlForSource(nextIndex)),
-    );
+    try {
+      await _bootstrapController?.loadUrl(
+        urlRequest: URLRequest(url: _urlForSource(nextIndex)),
+      );
+    } catch (error) {
+      debugPrint('[KinoKino] source load failed: $error');
+      _connectionTimer?.cancel();
+      _sourceSwitchInProgress = false;
+      unawaited(_tryNextPlayerSource('source load failed: $error'));
+      return;
+    }
+    _sourceSwitchInProgress = false;
   }
 
   void _schedulePlayerCheck(InAppWebViewController controller, Duration delay) {
@@ -996,6 +1029,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   void dispose() {
     _tvControlsTimer?.cancel();
     _tvPointerTimer?.cancel();
+    _connectionTimer?.cancel();
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -1038,6 +1072,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 initialUserScripts: _popupGuardScripts,
                 onWebViewCreated: (controller) {
                   _bootstrapController = controller;
+                  _armConnectionTimeout();
                   controller.addJavaScriptHandler(
                     handlerName: 'streamBridge',
                     callback: (args) {
@@ -1099,6 +1134,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 onEnterFullscreen: (_) => _enterFullscreen(),
                 onExitFullscreen: (_) => _leaveFullscreen(),
                 onLoadStop: (controller, url) async {
+                  _connectionTimer?.cancel();
                   if (url != null) _sourceUrlByController[controller] = url.toString();
                   debugPrint('[KinoKino bootstrap] loaded: $url');
                   await _installAdHiding(controller);
