@@ -16,7 +16,6 @@ on:
       - "pubspec.yaml"
       - "pubspec.lock"
       - "lib/**"
-      - "!lib/screens/zagonka_screen.dart"
       - "android/**"
   workflow_dispatch:
 
