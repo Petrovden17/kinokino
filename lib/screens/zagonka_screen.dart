@@ -887,7 +887,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
                 onReceivedHttpError: (controller, request, response) {
                   if (request.isForMainFrame == true &&
-                      response.statusCode >= 400 && mounted) {
+                      (response.statusCode ?? 0) >= 400 && mounted) {
                     debugPrint(
                       '[KinoKino bootstrap] HTTP ${response.statusCode}: ${request.url}',
                     );
