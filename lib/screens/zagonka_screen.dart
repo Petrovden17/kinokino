@@ -109,6 +109,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       debugPrint('[KinoKino] no player source left after ' + reason);
       setState(() {
         _pageLoaded = false;
+        _playerWindowId = null;
+        _playerWindowOpened = false;
+        _showInlinePlayer = false;
+        _showPopupPlayer = false;
         _playerLoading = false;
         _error = 'На доступных источниках плеер не найден. Попробуй позже.';
       });
@@ -406,6 +410,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           const r=el.getBoundingClientRect(), s=getComputedStyle(el);
           return r.width>100 && r.height>60 && s.display!=='none' && s.visibility!=='hidden' && Number(s.opacity)>0;
         };
+        const visibleControl = el => {
+          const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+          return r.width>24 && r.height>20 && s.display!=='none' && s.visibility!=='hidden' && Number(s.opacity)>0;
+        };
         const isAd = raw => /doubleclick|googlesyndication|googleadservices|adservice|analytics|metrika|captcha|banner|reklam|advert|popunder|taboola|outbrain|mgid|popads|exoclick/i.test(raw||'');
         const findPlayer = () => {
           const frames=Array.from(document.querySelectorAll('iframe')).filter(f=>{
@@ -449,7 +457,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         const findLaunch=()=>{
           const nodes=Array.from(document.querySelectorAll('a,button,[role="button"],input[type="button"],input[type="submit"],.play,.play-btn,.watch,.watch-btn,[class*="play"],[class*="watch"]'));
           return nodes.find(n=>{
-            if(!visible(n)) return false;
+            if(!visibleControl(n)) return false;
             const label=((n.innerText||n.value||n.getAttribute('aria-label')||'')+' '+(n.getAttribute('title')||'')+' '+(typeof n.className==='string'?n.className:'')).toLowerCase();
             const href=n.href||n.getAttribute('href')||'';
             return /смотреть|watch|play|воспроизвести|запустить|start/.test(label)&&!isAd(href);
@@ -694,7 +702,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
           // WebView window relationship on Android.
           Positioned.fill(
             child: IgnorePointer(
-              ignoring: _playerWindowId != null,
+              ignoring: !_showInlinePlayer || _playerWindowId != null,
               child: Opacity(
                 opacity: _showInlinePlayer && _playerWindowId == null ? 1 : 0,
                 child: InAppWebView(
@@ -842,9 +850,13 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   debugPrint('[KinoKino player] error main=${request.isForMainFrame}: ${error.description}; ${request.url}');
                   if(request.isForMainFrame==true&&mounted) unawaited(_tryNextPlayerSource('player window failed: ${error.description}'));
                 },
-                onReceivedHttpError: (_, request, response) => debugPrint(
-                  '[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}',
-                ),
+                onReceivedHttpError: (_, request, response) {
+                  debugPrint('[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}');
+                  if (request.isForMainFrame == true &&
+                      (response.statusCode ?? 0) >= 400 && mounted) {
+                    unawaited(_tryNextPlayerSource('player window HTTP ${response.statusCode}'));
+                  }
+                },
                 onCloseWindow: (_) {
                   if (mounted) setState(() {
                     _playerWindowId = null;
@@ -910,7 +922,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             const Positioned.fill(
               child: ColoredBox(color: Colors.black),
             ),
-          if (!_playerWindowOpened && (!_pageLoaded || _playerLoading))
+          if (!_showInlinePlayer && !_showPopupPlayer && (!_pageLoaded || _playerLoading))
             Center(
               child: Padding(
                 padding: const EdgeInsets.all(28),
@@ -946,7 +958,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                           setState(() {
                             _error = null;
                             _pageLoaded = false;
-                            _playerLoading = false;
+                            _playerWindowId = null;
+                            _playerWindowOpened = false;
+                            _showInlinePlayer = false;
+                            _showPopupPlayer = false;
+                            _playerLoading = true;
                             _sourceAttemptIndex = 0;
                           });
                           _playerCheckToken++;
