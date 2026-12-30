@@ -873,13 +873,26 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   debugPrint('[KinoKino] blocked new window: ${action.request.url}');
                   return false;
                 },
-                onReceivedError: (_, request, error) {
+                onReceivedError: (controller, request, error) {
                   debugPrint(
                     '[KinoKino bootstrap] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
                   );
                   if (request.isForMainFrame == true && mounted) {
-                    setState(() => _error =
-                        'Не удалось подготовить плеер. Проверь подключение и попробуй ещё раз.');
+                    // A source can be offline or redirect to an unreachable
+                    // destination. Try the next configured source automatically
+                    // instead of leaving the user on a permanent error screen.
+                    unawaited(_tryNextPlayerSource(error.description));
+                  }
+                },
+                onReceivedHttpError: (controller, request, response) {
+                  if (request.isForMainFrame == true &&
+                      response.statusCode >= 400 && mounted) {
+                    debugPrint(
+                      '[KinoKino bootstrap] HTTP ${response.statusCode}: ${request.url}',
+                    );
+                    unawaited(_tryNextPlayerSource(
+                      'HTTP ${response.statusCode}',
+                    ));
                   }
                 },
                   onConsoleMessage: (_, message) =>
