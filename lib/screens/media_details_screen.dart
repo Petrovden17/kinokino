@@ -165,10 +165,15 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
       final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId') ?? 0;
       if (id > 0) unique[id] = candidate;
     }
+
+    // Title identity is the primary key. Year/type are tie-breakers only:
+    // Kinopoisk search responses sometimes omit or mislabel these fields,
+    // which previously rejected otherwise exact matches for films and series.
     final ranked = unique.values.map((candidate) {
       final candidateTitles = <String>{
         norm(candidate['nameRu']), norm(candidate['nameEn']),
         norm(candidate['nameOriginal']), norm(candidate['name']),
+        norm(candidate['alternativeName']),
       }..remove('');
       var titleScore = 0.0;
       for (final expected in expectedTitles) {
@@ -177,7 +182,7 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           if (actual == expected) {
             titleScore = 100;
           } else if (actual.contains(expected) || expected.contains(actual)) {
-            titleScore = titleScore < 85 ? 85 : titleScore;
+            if (titleScore < 85) titleScore = 85;
           } else {
             final actualWords = actual.split(' ').where((word) => word.length > 1).toSet();
             if (expectedWords.isNotEmpty && actualWords.isNotEmpty) {
@@ -189,17 +194,20 @@ class _MediaDetailsScreenState extends State<MediaDetailsScreen> {
           }
         }
       }
-      final candidateYear = int.tryParse((candidate['year'] ??
-          candidate['startYear'] ?? '').toString()) ?? 0;
-      final rawType = (candidate['type'] ?? '').toString().toUpperCase();
+
+      final rawYear = (candidate['year'] ?? candidate['startYear'] ?? '').toString();
+      final yearMatch = RegExp(r'\b(18|19|20|21)\d{2}\b').firstMatch(rawYear);
+      final candidateYear = yearMatch == null ? 0 : int.tryParse(yearMatch.group(0)!) ?? 0;
+      final rawType = (candidate['type'] ?? candidate['typeName'] ?? '').toString().toUpperCase();
       final candidateIsSeries = rawType.contains('TV') ||
-          rawType.contains('SERIES') || rawType.contains('MINI');
-      final typeKnown = rawType.isNotEmpty;
+          rawType.contains('SERIES') || rawType.contains('MINI') ||
+          rawType.contains('SHOW');
       final yearScore = year == 0 || candidateYear == 0
-          ? 0 : (candidateYear == year ? 20 : -35);
-      final typeScore = !typeKnown ? 0 : (candidateIsSeries == isSeries ? 15 : -35);
-      return (candidate: candidate, score: titleScore + yearScore + typeScore);
-    }).where((entry) => entry.score >= 65).toList()
+          ? 0 : (candidateYear == year ? 15 : -15);
+      final typeScore = rawType.isEmpty ? 0 : (candidateIsSeries == isSeries ? 10 : -10);
+      return (candidate: candidate, titleScore: titleScore,
+        score: titleScore * 100 + yearScore + typeScore);
+    }).where((entry) => entry.titleScore >= 65).toList()
       ..sort((a, b) => b.score.compareTo(a.score));
     return ranked.isEmpty ? null : ranked.first.candidate;
   }
