@@ -146,15 +146,22 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             const t = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '')).toLowerCase();
             return visible(el) && /смотреть|watch|play|воспроизвести|запустить/.test(t);
           });
-          return hasPlayer ? 2 : ((notFound || !hasLaunch) ? 0 : 1);
+          // A catalogue page without a visible play button is not a
+          // failed source. Keep it open so the user can interact with it.
+          return hasPlayer ? 2 : (notFound ? 0 : 1);
         })();
       """;
       try {
         final result = await controller.evaluateJavascript(source: probe);
         final state = int.tryParse(result.toString()) ?? -1;
-        if (state == 2) return;
-        if (state == 0 || _playerLoading) {
-          await _tryNextPlayerSource(state == 0 ? 'no embedded player / not found page' : 'player launch timed out');
+        if (state == 2) {
+          if (mounted) setState(() => _playerLoading = false);
+          return;
+        }
+        if (state == 0) {
+          await _tryNextPlayerSource('source explicitly reports not found');
+        } else if (mounted && _playerLoading) {
+          setState(() => _playerLoading = false);
         }
       } catch (e) {
         debugPrint('[KinoKino] player availability check failed: $e');
@@ -276,49 +283,15 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         ),
       ];
 
+  // Do not globally disable window.open or target=_blank: legitimate
+  // catalogue sources launch playback in a new window. Native callbacks below
+  // filter advertising URLs while preserving the real player window.
   UnmodifiableListView<UserScript> get _popupGuardScripts =>
-      UnmodifiableListView<UserScript>([
-        UserScript(
-          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-          forMainFrameOnly: false,
-          source: r"""
-            (() => {
-              const denyPopup = () => null;
-              try {
-                Object.defineProperty(window, 'open', {
-                  configurable: false,
-                  enumerable: true,
-                  writable: false,
-                  value: denyPopup
-                });
-              } catch (_) {
-                try { window.open = denyPopup; } catch (_) {}
-              }
-              const blockBlankTarget = (event) => {
-                const link = event.target && event.target.closest
-                  ? event.target.closest('a[target="_blank"],area[target="_blank"]')
-                  : null;
-                if (!link) return;
-                event.preventDefault();
-                event.stopImmediatePropagation();
-              };
-              document.addEventListener('click', blockBlankTarget, true);
-              document.addEventListener('auxclick', blockBlankTarget, true);
-              document.addEventListener('submit', (event) => {
-                const form = event.target;
-                if (form && form.target === '_blank') {
-                  event.preventDefault();
-                  event.stopImmediatePropagation();
-                }
-              }, true);
-            })();
-          """,
-        ),
-      ]);
+      UnmodifiableListView<UserScript>(const <UserScript>[]);
 
   InAppWebViewSettings get _webSettings => InAppWebViewSettings(
         javaScriptEnabled: true,
-        javaScriptCanOpenWindowsAutomatically: false,
+        javaScriptCanOpenWindowsAutomatically: true,
         mediaPlaybackRequiresUserGesture: false,
         allowsInlineMediaPlayback: true,
         domStorageEnabled: true,
@@ -328,7 +301,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
         enableEncryptedMedia: true,
         enableMedia: true,
         isElementFullscreenEnabled: true,
-        supportMultipleWindows: false,
+        supportMultipleWindows: true,
         useHybridComposition: defaultTargetPlatform == TargetPlatform.android,
         mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
         transparentBackground: false,
@@ -854,7 +827,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   await _installStreamBridge(controller);
                   if (!_pageLoaded) {
                     _pageLoaded = true;
-                    if (mounted) setState(() => _playerLoading = true);
+                    if (mounted) setState(() => _playerLoading = false);
                     if (widget.kinopoiskId == null || widget.kinopoiskId! <= 0) {
                       await _initializeKinoboxTitleSearch(controller);
                     }
@@ -869,10 +842,20 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 // Attach the original popup WebView in this screen. It
                 // retains opener/session/referrer state and the site's user gesture.
                 onCreateWindow: (_, action) async {
-                  // The desired KinoKino player is embedded in the current page.
-                  // Reject all new windows so ad pop-ups/pop-unders never load.
-                  debugPrint('[KinoKino] blocked new window: ${action.request.url}');
-                  return false;
+                  final target = action.request.url?.toString() ?? '';
+                  if (_isAdvertisingUrl(target)) {
+                    debugPrint('[KinoKino] blocked advertising popup: $target');
+                    return false;
+                  }
+                  debugPrint('[KinoKino] opening source/player window: $target');
+                  if (!mounted) return false;
+                  setState(() {
+                    _playerWindowId = action.windowId;
+                    _playerWindowOpened = true;
+                    _playerLoading = true;
+                    _error = null;
+                  });
+                  return true;
                 },
                 onReceivedError: (controller, request, error) {
                   debugPrint(
