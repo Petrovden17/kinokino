@@ -35,6 +35,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   bool _pageLoaded = false;
   bool _playerLoading = false;
   bool _playerWindowOpened = false;
+  bool _showInlinePlayer = false;
+  bool _showPopupPlayer = false;
   int? _playerWindowId;
   bool _isFullscreen = false;
   int _sourceAttemptIndex = 0;
@@ -87,6 +89,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _sourceAttemptIndex = index;
       _playerWindowId = null;
       _playerWindowOpened = false;
+      _showInlinePlayer = false;
+      _showPopupPlayer = false;
       _pageLoaded = false;
       _playerLoading = true;
       _error = null;
@@ -114,7 +118,11 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     setState(() {
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
-      _playerLoading = false;
+      _playerWindowId = null;
+      _playerWindowOpened = false;
+      _showInlinePlayer = false;
+      _showPopupPlayer = false;
+      _playerLoading = true;
       _error = null;
     });
     await _bootstrapController?.loadUrl(
@@ -122,10 +130,10 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     );
   }
 
-  void _schedulePlayerCheck(InAppWebViewController controller, Duration delay) {
+  void _schedulePlayerCheck(InAppWebViewController controller, Duration delay, {bool popup = false}) {
     final token = ++_playerCheckToken;
     Future<void>.delayed(delay, () async {
-      if (!mounted || token != _playerCheckToken) return;
+      if (!mounted || token != _playerCheckToken || (!popup && _playerWindowOpened)) return;
       const probe = r"""
         (() => {
           const visible = (el) => {
@@ -140,28 +148,23 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             const u = (el.src || '').toLowerCase();
             return !!u && !/doubleclick|adservice|analytics|metrika|captcha|banner|reklam|advert|popunder/i.test(u);
           });
-          const text = (document.body?.innerText || '').toLowerCase();
-          const notFound = /ничего не найдено|фильм не найден|сериал не найден|материал не найден|контент не найден|страница не найдена|404|not found|no results/i.test(text);
-          const hasLaunch = Array.from(document.querySelectorAll('a,button,[role="button"],input[type="button"],input[type="submit"]')).some((el) => {
-            const t = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '')).toLowerCase();
-            return visible(el) && /смотреть|watch|play|воспроизвести|запустить/.test(t);
-          });
-          // A catalogue page without a visible play button is not a
-          // failed source. Keep it open so the user can interact with it.
-          return hasPlayer ? 2 : (notFound ? 0 : 1);
+          return hasPlayer ? 2 : 0;
         })();
       """;
       try {
         final result = await controller.evaluateJavascript(source: probe);
         final state = int.tryParse(result.toString()) ?? -1;
         if (state == 2) {
-          if (mounted) setState(() => _playerLoading = false);
+          if (mounted) setState(() {
+            _playerLoading = false;
+            if (popup) { _showPopupPlayer = true; } else { _showInlinePlayer = true; }
+          });
           return;
         }
         if (state == 0) {
-          await _tryNextPlayerSource('source explicitly reports not found');
-        } else if (mounted && _playerLoading) {
-          setState(() => _playerLoading = false);
+          await _tryNextPlayerSource(popup
+              ? 'popup opened but contains no playable video'
+              : 'no video or player iframe detected');
         }
       } catch (e) {
         debugPrint('[KinoKino] player availability check failed: $e');
@@ -391,167 +394,83 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
   }
 
   Future<void> _activateSitePlayer(InAppWebViewController controller) async {
+    // Keep source pages hidden. Launch the site's play control and expose only
+    // the actual video/iframe; a popup is attached as a child WebView.
     const script = r"""
       (() => {
-        if (window.__kinoInlinePlayerWatcher) return;
-        window.__kinoInlinePlayerWatcher = true;
-        const isVisible = (node) => {
-          const r = node.getBoundingClientRect();
-          const s = getComputedStyle(node);
-          return r.width > 100 && r.height > 60 &&
-            s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0;
+        if (window.__kinoPlayerEngineInstalled) return;
+        window.__kinoPlayerEngineInstalled = true;
+        let ready = false, clicked = false;
+        const notify = state => { try { window.flutter_inappwebview.callHandler('playerState',{state}); } catch (_) {} };
+        const visible = el => {
+          const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+          return r.width>100 && r.height>60 && s.display!=='none' && s.visibility!=='hidden' && Number(s.opacity)>0;
         };
-        const playerFrame = () => {
-          const frames = Array.from(document.querySelectorAll('iframe')).filter((frame) => {
-            if (!isVisible(frame) || !frame.src) return false;
-            try {
-              const u = new URL(frame.src, location.href);
-              const hints = [u.hostname, u.pathname, u.search, frame.title || '',
-                frame.id || '', typeof frame.className === 'string' ? frame.className : ''].join(' ').toLowerCase();
-              if (u.origin === location.origin || /(^|\.)kinokino\.win$/i.test(u.hostname)) return false;
-              // Reject ad/tracker frames using URL and DOM metadata, not URL alone.
-              if (/doubleclick|adservice|analytics|metrika|captcha|banner|reklam|advert|\bads?\b|popunder|tracker|promo|sponsor/i.test(hints)) return false;
-              if (/^(about:blank|javascript:)/i.test(frame.src)) return false;
-              const rect = frame.getBoundingClientRect();
-              const playerHint = /player|video|embed|stream|kodik|alloha|collaps|videocdn|kinogo|movie|watch/i.test(hints);
-              const largeFrame = rect.width >= Math.min(320, innerWidth * 0.55) &&
-                rect.height >= Math.min(180, innerHeight * 0.35);
-              return playerHint || largeFrame;
-            } catch (_) { return false; }
+        const isAd = raw => /doubleclick|googlesyndication|googleadservices|adservice|analytics|metrika|captcha|banner|reklam|advert|popunder|taboola|outbrain|mgid|popads|exoclick/i.test(raw||'');
+        const findPlayer = () => {
+          const frames=Array.from(document.querySelectorAll('iframe')).filter(f=>{
+            if(!f.src || !visible(f) || isAd(f.src) || /^(about:blank|javascript:)/i.test(f.src)) return false;
+            const meta=[f.src,f.title||'',f.id||'',typeof f.className==='string'?f.className:''].join(' ').toLowerCase();
+            const r=f.getBoundingClientRect();
+            return /player|video|embed|stream|kodik|alloha|collaps|videocdn|kinogo|movie|watch/i.test(meta) ||
+              (r.width>=Math.min(280,innerWidth*.5) && r.height>=Math.min(150,innerHeight*.3));
           });
-          // Explicit player URLs win; large visible frames are a fallback.
-          frames.sort((a, b) => {
-            const score = (f) => {
-              const meta = [f.src, f.title || '', f.id || '', typeof f.className === 'string' ? f.className : ''].join(' ');
-              return (/player|video|embed|stream|kodik|alloha|collaps|videocdn|kinogo/i.test(meta) ? 100 : 0) +
-                Math.min(50, Math.round(f.getBoundingClientRect().width / Math.max(1, innerWidth) * 50));
-            };
-            return score(b) - score(a);
+          frames.sort((a,b)=>{
+            const score=f=>(/player|video|embed|stream|kodik|alloha|collaps|videocdn/i.test([f.src,f.title||'',f.id||'',f.className||''].join(' '))?100:0)+
+              Math.min(50,Math.round(f.getBoundingClientRect().width/Math.max(1,innerWidth)*50));
+            return score(b)-score(a);
           });
-          return frames[0] || null;
+          if(frames.length) return {node:frames[0],frame:true};
+          const v=Array.from(document.querySelectorAll('video')).find(x=>visible(x)&&(x.videoWidth>0||x.readyState>=2));
+          return v?{node:v,frame:false}:null;
         };
-        const exposeOnly = (target) => {
-          let branch = target;
-          while (branch && branch !== document.body && branch.parentElement) {
-            const parent = branch.parentElement;
-            for (const sibling of Array.from(parent.children)) {
-              if (sibling !== branch) sibling.style.setProperty('display', 'none', 'important');
-            }
-            branch = parent;
+        const expose = target => {
+          let branch=target;
+          while(branch&&branch!==document.body&&branch.parentElement){
+            const parent=branch.parentElement;
+            for(const sibling of Array.from(parent.children)) if(sibling!==branch) sibling.style.setProperty('display','none','important');
+            branch=parent;
           }
-          document.documentElement.style.cssText += ';background:#000!important;overflow:hidden!important;width:100%!important;height:100%!important';
-          document.body.style.cssText += ';background:#000!important;overflow:hidden!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important';
-          target.style.setProperty('position', 'fixed', 'important');
-          target.style.setProperty('inset', '0', 'important');
-          target.style.setProperty('width', '100vw', 'important');
-          target.style.setProperty('height', '100dvh', 'important');
-          target.style.setProperty('max-width', '100vw', 'important');
-          target.style.setProperty('max-height', '100dvh', 'important');
-          target.style.setProperty('z-index', '2147483647', 'important');
-          target.style.setProperty('border', '0', 'important');
-          target.style.setProperty('margin', '0', 'important');
-          target.style.setProperty('display', 'block', 'important');
-          target.style.setProperty('visibility', 'visible', 'important');
-          target.style.setProperty('opacity', '1', 'important');
-          console.log('[KinoKino] embedded player isolated in the original page');
+          document.documentElement.style.cssText+=';background:#000!important;overflow:hidden!important;width:100%!important;height:100%!important';
+          document.body.style.cssText+=';background:#000!important;overflow:hidden!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important';
+          Object.entries({position:'fixed',inset:'0',width:'100vw',height:'100dvh',maxWidth:'100vw',maxHeight:'100dvh',zIndex:'2147483647',border:'0',margin:'0',display:'block',visibility:'visible',opacity:'1'})
+            .forEach(([k,v])=>target.style.setProperty(k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),v,'important'));
+        };
+        const detect=()=>{
+          if(ready) return true;
+          const found=findPlayer(); if(!found) return false;
+          ready=true; expose(found.node);
+          let sent=false; const done=()=>{if(!sent){sent=true;notify('ready');}};
+          if(found.frame){found.node.addEventListener('load',done,{once:true});setTimeout(done,1800);}
+          else if(found.node.readyState>=2&&found.node.videoWidth>0) done();
+          else {found.node.addEventListener('loadeddata',done,{once:true});found.node.addEventListener('canplay',done,{once:true});setTimeout(done,4000);}
           return true;
         };
-        let exposed = false;
-        let waitingForPlayer = false;
-        let launchNotified = false;
-        const notify = (state) => {
-          try { window.flutter_inappwebview.callHandler('playerState', {state}); } catch (_) {}
-        };
-        const revealWhenReady = (target, isFrame) => {
-          if (waitingForPlayer) return;
-          waitingForPlayer = true;
-          exposed = exposeOnly(target);
-          let finished = false;
-          const ready = () => {
-            if (finished) return;
-            finished = true;
-            setTimeout(() => notify('ready'), 500);
-          };
-          if (isFrame) {
-            target.addEventListener('load', ready, {once:true});
-            setTimeout(() => { if (!finished) ready(); }, 5000);
-          } else if (target.readyState >= 2 && target.videoWidth > 0) {
-            ready();
-          } else {
-            target.addEventListener('loadeddata', ready, {once:true});
-            target.addEventListener('canplay', ready, {once:true});
-            setTimeout(() => { if (!finished) ready(); }, 5000);
-          }
-        };
-        const detect = () => {
-          if (exposed) return;
-          const frame = playerFrame();
-          if (frame) { revealWhenReady(frame, true); return; }
-          const video = Array.from(document.querySelectorAll('video')).find(isVisible);
-          if (video) revealWhenReady(video, false);
-        };
-        const launch = () => {
-          const nodes = Array.from(document.querySelectorAll(
-            'a,button,[role="button"],input[type="button"],input[type="submit"]'
-          ));
-          const candidate = nodes.find((node) => {
-            const text = ((node.innerText || node.value || node.getAttribute('aria-label') || '') + ' ' +
-              (node.getAttribute('title') || '')).trim().toLowerCase();
-            return isVisible(node) &&
-              /смотреть онлайн|смотреть фильм|смотреть сери|смотреть|watch online|watch now|play|воспроизвести|запустить/.test(text);
+        const findLaunch=()=>{
+          const nodes=Array.from(document.querySelectorAll('a,button,[role="button"],input[type="button"],input[type="submit"],.play,.play-btn,.watch,.watch-btn,[class*="play"],[class*="watch"]'));
+          return nodes.find(n=>{
+            if(!visible(n)) return false;
+            const label=((n.innerText||n.value||n.getAttribute('aria-label')||'')+' '+(n.getAttribute('title')||'')+' '+(typeof n.className==='string'?n.className:'')).toLowerCase();
+            const href=n.href||n.getAttribute('href')||'';
+            return /смотреть|watch|play|воспроизвести|запустить|start/.test(label)&&!isAd(href);
           });
-          if (!candidate) return false;
-          // Isolate only the launch control until it is tapped. Once the actual
-          // embedded player appears, detect() replaces this view with the player.
-          let branch = candidate;
-          while (branch && branch !== document.body && branch.parentElement) {
-            const parent = branch.parentElement;
-            for (const sibling of Array.from(parent.children)) {
-              if (sibling !== branch) sibling.style.setProperty('visibility', 'hidden', 'important');
-            }
-            branch.style.setProperty('visibility', 'visible', 'important');
-            branch = parent;
-          }
-          Object.entries({
-            position:'fixed', left:'50%', top:'50%', transform:'translate(-50%, -50%)',
-            'z-index':'2147483647', visibility:'visible', opacity:'1',
-            'pointer-events':'auto', 'min-width':'220px', 'min-height':'52px',
-            'font-size':'16px', padding:'14px 24px', 'border-radius':'12px',
-            background:'#202020', color:'#fff', border:'1px solid #666'
-          }).forEach(([key,value]) => candidate.style.setProperty(key,value,'important'));
-          if (!launchNotified) {
-            launchNotified = true;
-            notify('launch');
-          }
-          return true;
         };
-        document.addEventListener('click', (event) => {
-          const clicked = event.target && event.target.closest
-            ? event.target.closest('a,button,[role="button"],input[type="button"],input[type="submit"]')
-            : null;
-          if (!clicked) return;
-          const text = ((clicked.innerText || clicked.value || clicked.getAttribute('aria-label') || '') + ' ' +
-            (clicked.getAttribute('title') || '')).trim().toLowerCase();
-          if (/смотреть онлайн|смотреть фильм|смотреть сери|смотреть|watch online|watch now|play|воспроизвести|запустить/.test(text)) notify('loading');
-        }, true);
-        const observer = new MutationObserver(() => {
-          detect();
-          if (!exposed) launch();
-        });
-        observer.observe(document.documentElement, {
-          childList:true, subtree:true, attributes:true,
-          attributeFilter:['src','style','class']
-        });
-        launch();
-        detect();
-        setInterval(detect, 700);
+        const scan=()=>{
+          if(detect()) return;
+          if(!clicked){
+            const button=findLaunch();
+            if(button){clicked=true;notify('loading');try{button.click();}catch(e){console.warn('[KinoKino] play click failed',e);}
+              setTimeout(detect,300);setTimeout(detect,1200);setTimeout(detect,3000);
+            }
+          }
+        };
+        new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','style','class']});
+        scan(); const timer=setInterval(scan,500);
+        setTimeout(()=>{scan();if(!ready){clearInterval(timer);notify('missing');}},17000);
       })();
     """;
-    try {
-      await controller.evaluateJavascript(source: script);
-    } catch (e) {
-      debugPrint('[KinoKino] embedded player isolation failed: $e');
-    }
+    try { await controller.evaluateJavascript(source: script); }
+    catch (e) { debugPrint('[KinoKino] automatic player launch failed: $e'); }
   }
 
   Future<void> _installAdHiding(InAppWebViewController controller) async {
@@ -582,8 +501,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             });
           }
         };
-        // Block unsolicited popup attempts. The real inline player remains in-page.
-        window.open = () => null;
         const style = document.createElement('style');
         style.textContent = [
           'iframe[src*="doubleclick"],iframe[src*="googlesyndication"],',
@@ -666,6 +583,26 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
     } catch (e) {
       debugPrint('[StreamBridge] injection failed: $e');
     }
+  }
+
+  void _registerPlayerStateHandler(InAppWebViewController controller) {
+    controller.addJavaScriptHandler(handlerName: 'playerState', callback: (args) {
+      final state=args.isNotEmpty&&args.first is Map?(args.first as Map)['state']?.toString():null;
+      if(!mounted) return {'accepted':true};
+      if(state=='loading') setState(()=>_playerLoading=true);
+      else if(state=='ready'){
+        _playerCheckToken++;
+        setState((){
+          _playerLoading=false;
+          if(identical(controller,_bootstrapController)) _showInlinePlayer=true;
+          else _showPopupPlayer=true;
+        });
+      } else if(state=='missing'){
+        if(identical(controller,_bootstrapController)&&_playerWindowOpened) return {'accepted':true};
+        unawaited(_tryNextPlayerSource('no playable player found after automatic launch'));
+      }
+      return {'accepted':true};
+    });
   }
 
   Future<void> _handleStreamBridgeCall(List<dynamic> args) async {
@@ -759,7 +696,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
             child: IgnorePointer(
               ignoring: _playerWindowId != null,
               child: Opacity(
-                opacity: _playerWindowId == null ? 1 : 0,
+                opacity: _showInlinePlayer && _playerWindowId == null ? 1 : 0,
                 child: InAppWebView(
                 initialUrlRequest: URLRequest(url: _pageUrl),
                 initialSettings: _webSettings,
@@ -773,31 +710,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                       return {'accepted': true};
                     },
                   );
-                  controller.addJavaScriptHandler(
-                    handlerName: 'playerState',
-                    callback: (args) {
-                      final state = args.isNotEmpty && args.first is Map
-                          ? (args.first as Map)['state']?.toString()
-                          : null;
-                      if (mounted && state == 'loading') {
-                        setState(() {
-                          _playerLoading = true;
-                        });
-                        final current = _bootstrapController;
-                        if (current != null) _schedulePlayerCheck(current, const Duration(seconds: 20));
-                      } else if (mounted && state == 'launch') {
-                        setState(() {
-                          _playerLoading = false;
-                        });
-                      } else if (mounted && state == 'ready') {
-                        _playerCheckToken++;
-                        setState(() {
-                          _playerLoading = false;
-                        });
-                      }
-                      return {'accepted': true};
-                    },
-                  );
+                  _registerPlayerStateHandler(controller);
                 },
                 shouldInterceptRequest: (controller, request) =>
                     _interceptAdResource(controller, request),
@@ -827,7 +740,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   await _installStreamBridge(controller);
                   if (!_pageLoaded) {
                     _pageLoaded = true;
-                    if (mounted) setState(() => _playerLoading = false);
+                    if (mounted) setState(() => _playerLoading = true);
                     if (widget.kinopoiskId == null || widget.kinopoiskId! <= 0) {
                       await _initializeKinoboxTitleSearch(controller);
                     }
@@ -835,7 +748,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     if (mounted) setState(() {});
                     _schedulePlayerCheck(
                       controller,
-                      Duration(seconds: widget.kinopoiskId == null || widget.kinopoiskId! <= 0 ? 28 : 12),
+                      Duration(seconds: widget.kinopoiskId == null || widget.kinopoiskId! <= 0 ? 28 : 18),
                     );
                   }
                 },
@@ -852,6 +765,8 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   setState(() {
                     _playerWindowId = action.windowId;
                     _playerWindowOpened = true;
+                    _showInlinePlayer = false;
+                    _showPopupPlayer = false;
                     _playerLoading = true;
                     _error = null;
                   });
@@ -900,12 +815,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                     _interceptAdResource(controller, request),
                 shouldOverrideUrlLoading: (controller, action) async {
                   final target = action.request.url?.toString();
-                  if (defaultTargetPlatform == TargetPlatform.android &&
-                      action.isForMainFrame &&
-                      !_isAllowedPlayerMainFrameUrl(target)) {
-                    debugPrint('[KinoKino] blocked top-level redirect: $target');
-                    return NavigationActionPolicy.CANCEL;
-                  }
                   final source = _sourceUrlByController[controller] ?? _pageUrl.toString();
                   final listBlocked = target != null &&
                       AdFilterEngine.instance.shouldBlock(
@@ -920,15 +829,19 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   }
                   return NavigationActionPolicy.ALLOW;
                 },
+                onWebViewCreated: (controller) { _registerPlayerStateHandler(controller); },
                 onLoadStop: (controller, url) async {
                   debugPrint('[KinoKino player] loaded: $url');
                   await _installAdHiding(controller);
                   await _installStreamBridge(controller);
+                  await _activateSitePlayer(controller);
+                  _schedulePlayerCheck(controller, const Duration(seconds: 18), popup: true);
                   _probePlayerWindow(controller);
                 },
-                onReceivedError: (_, request, error) => debugPrint(
-                  '[KinoKino player] error main=${request.isForMainFrame}: ${error.description}; ${request.url}',
-                ),
+                onReceivedError: (_, request, error) {
+                  debugPrint('[KinoKino player] error main=${request.isForMainFrame}: ${error.description}; ${request.url}');
+                  if(request.isForMainFrame==true&&mounted) unawaited(_tryNextPlayerSource('player window failed: ${error.description}'));
+                },
                 onReceivedHttpError: (_, request, response) => debugPrint(
                   '[KinoKino player] HTTP ${response.statusCode} main=${request.isForMainFrame}: ${request.url}',
                 ),
@@ -936,6 +849,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                   if (mounted) setState(() {
                     _playerWindowId = null;
                     _playerWindowOpened = false;
+                    _showPopupPlayer = false;
                   });
                   _leaveFullscreen();
                 },
@@ -947,7 +861,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 },
               ),
             ),
-          if (_pageLoaded && !_playerLoading && _error == null)
+          if ((_showInlinePlayer || _showPopupPlayer) && !_playerLoading && _error == null)
             Positioned(
               top: 12,
               right: 12,
@@ -992,7 +906,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
                 ),
               ),
             ),
-          if (!_playerWindowOpened && (!_pageLoaded || _playerLoading))
+          if (!_showInlinePlayer && !_showPopupPlayer && (!_pageLoaded || _playerLoading))
             const Positioned.fill(
               child: ColoredBox(color: Colors.black),
             ),
