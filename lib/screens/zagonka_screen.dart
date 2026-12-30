@@ -136,7 +136,6 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       return;
     }
     debugPrint('[KinoKino] player missing (' + reason + '), switching to ' + _playerSourceHosts[nextIndex]);
-    _armConnectionTimeout();
     setState(() {
       _sourceAttemptIndex = nextIndex;
       _pageLoaded = false;
@@ -147,6 +146,7 @@ class _ZagonkaScreenState extends State<ZagonkaScreen> {
       _playerWindowOpened = false;
       _error = null;
     });
+    _armConnectionTimeout();
     try {
       await _bootstrapController?.loadUrl(
         urlRequest: URLRequest(url: _urlForSource(nextIndex)),
